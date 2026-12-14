@@ -1,0 +1,73 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Portal Sign In - ServiceSphere{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:460px; padding-top:3.5rem;">
+  <div style="background:white; border-radius:var(--radius-xl); padding:2.5rem 2.25rem; border:1px solid var(--border); box-shadow:var(--shadow-xl); position:relative; overflow:hidden;">
+    
+    <div style="text-align:center; margin-bottom:2rem;">
+      <div style="width:72px; height:72px; background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%); color:#818CF8; border-radius:var(--radius-full); display:flex; align-items:center; justify-content:center; font-size:1.85rem; margin:0 auto 1.25rem auto; box-shadow:0 8px 24px rgba(15, 23, 42, 0.25);">
+        <i class="fa-solid fa-shield-halved"></i>
+      </div>
+      <h2 style="font-size:1.75rem; font-weight:900; color:var(--dark); letter-spacing:-0.03em;">ServiceSphere</h2>
+      <p style="color:var(--primary); font-size:0.85rem; font-weight:800; text-transform:uppercase; letter-spacing:0.08em; margin-top:4px;">
+        Administrative Control Portal
+      </p>
+    </div>
+
+    <form method="POST" action="{{ url_for('admin_login') }}">
+      <div class="filter-group">
+        <label><i class="fa-solid fa-envelope" style="color:var(--primary);"></i> Administrator Email <span style="color:var(--danger);">*</span></label>
+        <input type="email" id="adminEmail" name="email" class="filter-input" placeholder="admin@localfinder.com" required autofocus>
+      </div>
+
+      <div class="filter-group">
+        <label><i class="fa-solid fa-key" style="color:var(--primary);"></i> Security Password <span style="color:var(--danger);">*</span></label>
+        <div style="position:relative;">
+          <input type="password" id="adminPassword" name="password" class="filter-input" placeholder="Enter admin password" required style="padding-right:40px;">
+          <button type="button" id="toggleAdminPasswordBtn" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--muted); cursor:pointer;">
+            <i class="fa-solid fa-eye" id="toggleAdminPasswordIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-full btn-lg btn-shimmer" style="margin-top:1.75rem; background:linear-gradient(135deg, #0F172A 0%, #1E293B 100%); color:white; font-weight:800; box-shadow:0 8px 24px rgba(15, 23, 42, 0.3);">
+        <i class="fa-solid fa-lock"></i> Authorize & Enter Portal
+      </button>
+    </form>
+
+    <!-- QUICK DEMO FILL BUTTON -->
+    <div style="margin-top:1.5rem; text-align:center;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="fillAdminCreds()" style="font-size:0.78rem;">
+        <i class="fa-solid fa-bolt me-1" style="color:var(--accent);"></i> Autofill Demo Admin Credentials
+      </button>
+    </div>
+
+    <div style="text-align:center; margin-top:1.75rem; padding-top:1.25rem; border-top:1px solid var(--border-light); font-size:0.88rem; color:var(--muted);">
+      <a href="{{ url_for('home') }}" style="font-weight:600;"><i class="fa-solid fa-arrow-left me-1"></i> Return to Main Marketplace</a>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function fillAdminCreds() {
+  document.getElementById('adminEmail').value = 'admin@localfinder.com';
+  document.getElementById('adminPassword').value = 'password123';
+}
+document.getElementById('toggleAdminPasswordBtn')?.addEventListener('click', function() {
+  const pwd = document.getElementById('adminPassword');
+  const icon = document.getElementById('toggleAdminPasswordIcon');
+  if (pwd.type === 'password') {
+    pwd.type = 'text';
+    icon.classList.remove('fa-eye');
+    icon.classList.add('fa-eye-slash');
+  } else {
+    pwd.type = 'password';
+    icon.classList.remove('fa-eye-slash');
+    icon.classList.add('fa-eye');
+  }
+});
+</script>
+{% endblock %}

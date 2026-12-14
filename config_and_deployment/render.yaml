@@ -1,0 +1,19 @@
+# Blueprint for a repo whose root is D:\ServiceSphere.
+# If you instead push only the inner ServiceSphere app folder, use that folder's render.yaml.
+services:
+  - type: web
+    name: servicesphere
+    runtime: python
+    plan: free
+    rootDir: ServiceSphere_Modal_Payment_Upgrade/ServiceSphere
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 120
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: SECRET_KEY
+        generateValue: true
+      - key: USE_SQLITE
+        value: "1"
+      - key: FLASK_DEBUG
+        value: "0"

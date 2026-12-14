@@ -1,0 +1,202 @@
+{% extends 'base.html' %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const latEl = document.getElementById("providerLatitude");
+  const lonEl = document.getElementById("providerLongitude");
+  const mapEl = document.getElementById("providerEditMap");
+  const statusEl = document.getElementById("providerLocationStatus");
+  let map = null;
+  let marker = null;
+
+  function hasCoords(lat, lon) {
+    return Number.isFinite(lat) && Number.isFinite(lon) &&
+           lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+           !(lat === 0 && lon === 0);
+  }
+
+  function setMarker(lat, lon) {
+    if (!map || !hasCoords(lat, lon)) return;
+    if (!marker) {
+      marker = L.marker([lat, lon], {draggable: true}).addTo(map);
+      marker.on("dragend", function () {
+        const p = marker.getLatLng();
+        latEl.value = p.lat.toFixed(7);
+        lonEl.value = p.lng.toFixed(7);
+        statusEl.textContent = "Marker moved. Click Save Changes to store it.";
+      });
+    } else {
+      marker.setLatLng([lat, lon]);
+    }
+  }
+
+  function renderMap(lat, lon, zoom=15) {
+    if (!window.L || !mapEl) return;
+    if (!map) {
+      map = L.map(mapEl).setView(hasCoords(lat, lon) ? [lat, lon] : [20.5937, 78.9629], hasCoords(lat, lon) ? zoom : 5);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors"
+      }).addTo(map);
+      map.on("click", function (e) {
+        latEl.value = e.latlng.lat.toFixed(7);
+        lonEl.value = e.latlng.lng.toFixed(7);
+        setMarker(e.latlng.lat, e.latlng.lng);
+        statusEl.textContent = "Map point selected. Click Save Changes to store it.";
+      });
+    } else if (hasCoords(lat, lon)) {
+      map.setView([lat, lon], zoom);
+    }
+    if (hasCoords(lat, lon)) setMarker(lat, lon);
+  }
+
+  const initialLat = parseFloat(latEl.value);
+  const initialLon = parseFloat(lonEl.value);
+  renderMap(initialLat, initialLon);
+  document.getElementById("providerSelectMap")?.addEventListener("click",()=>{document.getElementById("providerEditMap")?.scrollIntoView({behavior:"smooth",block:"center"});statusEl.textContent="Click the map to select your business location.";});
+
+  document.getElementById("providerUseLocation")?.addEventListener("click", function () {
+    if (!navigator.geolocation) {
+      statusEl.textContent = "GPS is not supported. Select the point on the map instead.";
+      return;
+    }
+    statusEl.textContent = "Requesting GPS permission...";
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      latEl.value = lat.toFixed(7);
+      lonEl.value = lon.toFixed(7);
+      renderMap(lat, lon, 17);
+      statusEl.textContent = "✓ Current location captured. Click Save Changes.";
+    }, function () {
+      statusEl.textContent = "GPS permission denied. Select the business location on the map instead.";
+    }, {enableHighAccuracy: true, timeout: 10000, maximumAge: 60000});
+  });
+
+  [latEl, lonEl].forEach(function (el) {
+    el?.addEventListener("change", function () {
+      const lat = parseFloat(latEl.value);
+      const lon = parseFloat(lonEl.value);
+      if (hasCoords(lat, lon)) renderMap(lat, lon);
+    });
+  });
+});
+</script>
+{% endblock %}
+
+{% block title %}Manage Provider Profile - ServiceSphere{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:760px; padding-top:2.25rem;">
+  
+  <div style="margin-bottom:2rem;">
+    <span class="section-tag">Business Settings</span>
+    <h1 class="section-title" style="text-align:left; margin:0;">
+      <i class="fa-solid fa-user-gear" style="color:var(--primary);"></i> Provider Profile Settings
+    </h1>
+    <p class="section-subtitle" style="text-align:left; margin:4px 0 0 0;">
+      Keep your contact telephone, public workshop coordinates, rates, and skills up to date.
+    </p>
+  </div>
+
+  <div style="background:white; border-radius:var(--radius-xl); padding:2.5rem 2.25rem; border:1px solid var(--border); box-shadow:var(--shadow-sm);">
+    
+    <form method="POST" action="{{ url_for('provider_profile') }}">
+      
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem;">
+        <div class="filter-group">
+          <label><i class="fa-solid fa-user" style="color:var(--primary);"></i> Full Name / Business Title <span style="color:var(--danger);">*</span></label>
+          <input type="text" name="name" class="filter-input" value="{{ provider.name }}" required>
+        </div>
+
+        <div class="filter-group">
+          <label><i class="fa-solid fa-phone" style="color:var(--secondary);"></i> Primary Contact Phone <span style="color:var(--danger);">*</span></label>
+          <input type="tel" name="phone" class="filter-input" value="{{ provider.phone }}" required>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1.25rem;">
+        <div class="filter-group">
+          <label><i class="fa-solid fa-list-check" style="color:var(--primary);"></i> Service Category <span style="color:var(--danger);">*</span></label>
+          <select name="category" class="filter-input" required>
+            <option value="Electrician" {% if provider.category=='Electrician' %}selected{% endif %}>Electrician</option>
+            <option value="Plumber" {% if provider.category=='Plumber' %}selected{% endif %}>Plumber</option>
+            <option value="Home Cleaning" {% if provider.category=='Home Cleaning' %}selected{% endif %}>Home Cleaning</option>
+            <option value="AC Repair" {% if provider.category=='AC Repair' %}selected{% endif %}>AC Repair</option>
+            <option value="Carpenter" {% if provider.category=='Carpenter' %}selected{% endif %}>Carpenter</option>
+            <option value="Painter" {% if provider.category=='Painter' %}selected{% endif %}>Painter</option>
+            <option value="Mechanic" {% if provider.category=='Mechanic' %}selected{% endif %}>Mechanic</option>
+            <option value="Appliance Repair" {% if provider.category=='Appliance Repair' %}selected{% endif %}>Appliance Repair</option>
+            <option value="Other" {% if provider.category=='Other' %}selected{% endif %}>Other Services</option>
+          </select>
+        </div>
+
+        <div class="filter-group">
+          <label><i class="fa-solid fa-award" style="color:var(--accent);"></i> Verified Experience (Years)</label>
+          <input type="number" name="experience_years" class="filter-input" value="{{ provider.experience_years }}" min="0">
+        </div>
+      </div>
+
+      <section class="location-card" style="margin-top:1.25rem; background:var(--light-bg);">
+        <div class="location-card-header">
+          <div>
+            <h3 style="margin:0 0 0.25rem; font-size:1.15rem; font-weight:800; color:var(--dark);">
+              <i class="fa-solid fa-shop" style="color:var(--primary);"></i> Public Workshop / Shop Location
+            </h3>
+            <p style="font-size:0.85rem; color:var(--muted); margin:0;">Displayed on your provider profile page and used for customer search proximity.</p>
+          </div>
+          <span class="location-private-badge"><i class="fa-solid fa-globe"></i> Public Location</span>
+        </div>
+
+        <div class="filter-group">
+          <label>Shop / Business Street Address <span style="color:var(--danger);">*</span></label>
+          <input type="text" name="address" id="providerAddress" class="filter-input" value="{{ provider.address or '' }}" required placeholder="e.g. Station Road, Market Circle, Miraj">
+        </div>
+
+        <div class="location-actions" style="margin-bottom:10px;">
+          <button type="button" id="providerSelectMap" class="btn btn-outline btn-sm"><i class="fa-solid fa-map-location-dot"></i> Select on Map</button>
+          <button type="button" id="providerUseLocation" class="btn btn-outline btn-sm"><i class="fa-solid fa-location-crosshairs"></i> Use GPS</button>
+          <span id="providerLocationStatus" class="location-status" style="align-self:center;"></span>
+        </div>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+          <div class="filter-group">
+            <label>Latitude Coordinate</label>
+            <input type="number" step="0.0000001" name="latitude" id="providerLatitude" class="filter-input" value="{{ provider.latitude if provider.latitude and provider.latitude != 0 else '' }}" inputmode="decimal">
+          </div>
+          <div class="filter-group">
+            <label>Longitude Coordinate</label>
+            <input type="number" step="0.0000001" name="longitude" id="providerLongitude" class="filter-input" value="{{ provider.longitude if provider.longitude and provider.longitude != 0 else '' }}" inputmode="decimal">
+          </div>
+        </div>
+
+        <div id="providerEditMap" class="location-map" style="margin-top:8px;"></div>
+        <p class="location-map-note"><i class="fa-solid fa-hand-pointer me-1"></i> Drag the marker to calibrate the exact shop entrance coordinates.</p>
+      </section>
+
+      <div class="filter-group" style="margin-top:1.25rem;">
+        <label><i class="fa-solid fa-pen-nib" style="color:var(--primary);"></i> Service Bio, Qualifications & Coverage</label>
+        <textarea name="description" class="filter-input" rows="5" placeholder="Highlight your professional background, certifications, warranty on work, and customer service guarantees...">{{ provider.description }}</textarea>
+      </div>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:2rem; padding-top:1.5rem; border-top:1px solid var(--border-light); flex-wrap:wrap; gap:1rem;">
+        <a href="{{ url_for('dashboard') }}" class="btn btn-outline">
+          <i class="fa-solid fa-arrow-left"></i> Dashboard
+        </a>
+        <div style="display:flex; gap:10px;">
+          <button type="submit" name="save_location" value="1" class="btn btn-secondary btn-lg btn-shimmer" style="font-weight:700;">
+            <i class="fa-solid fa-location-dot"></i> Save Location
+          </button>
+          <button type="submit" class="btn btn-primary btn-lg btn-shimmer" style="font-weight:800;">
+            <i class="fa-solid fa-floppy-disk"></i> Save Changes
+          </button>
+        </div>
+      </div>
+
+    </form>
+  </div>
+</div>
+{% endblock %}

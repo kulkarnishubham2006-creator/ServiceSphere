@@ -1,0 +1,87 @@
+{% extends 'base.html' %}
+
+{% block title %}Sign In - ServiceSphere{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:500px; padding-top:3.5rem;">
+  <div style="background:white; border-radius:var(--radius-xl); padding:2.5rem 2.25rem; border:1px solid var(--border); box-shadow:var(--shadow-xl); position:relative; overflow:hidden;">
+    
+    <div style="text-align:center; margin-bottom:2rem;">
+      <div style="width:68px; height:68px; background:var(--primary-gradient); color:white; border-radius:var(--radius-full); display:flex; align-items:center; justify-content:center; font-size:1.75rem; margin:0 auto 1.25rem auto; box-shadow:var(--shadow-glow-primary);">
+        <i class="fa-solid fa-right-to-bracket"></i>
+      </div>
+      <h2 style="font-size:1.85rem; font-weight:900; color:var(--dark); letter-spacing:-0.03em;">Welcome Back</h2>
+      <p style="color:var(--muted); font-size:0.95rem; margin-top:4px;">Sign in to access your bookings, messages, and profile</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('login', next=request.args.get('next','')) }}" id="loginForm">
+      <div class="filter-group">
+        <label><i class="fa-solid fa-envelope" style="color:var(--primary);"></i> Email Address <span style="color:var(--danger);">*</span></label>
+        <input type="email" id="loginEmail" name="email" class="filter-input" placeholder="e.g. name@example.com" required autofocus>
+      </div>
+
+      <div class="filter-group">
+        <label><i class="fa-solid fa-lock" style="color:var(--primary);"></i> Password <span style="color:var(--danger);">*</span></label>
+        <div style="position:relative;">
+          <input type="password" id="loginPassword" name="password" class="filter-input" placeholder="Enter your password" required style="padding-right:40px;">
+          <button type="button" id="togglePasswordBtn" style="position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--muted); cursor:pointer;">
+            <i class="fa-solid fa-eye" id="togglePasswordIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full btn-lg btn-shimmer" style="margin-top:1.75rem; font-weight:800;">
+        <i class="fa-solid fa-right-to-bracket"></i> Sign In to Account
+      </button>
+    </form>
+
+    <!-- DEMO CREDENTIAL QUICK FILL -->
+    <div style="margin-top:1.5rem; background:var(--light-bg); border:1px solid var(--border); border-radius:var(--radius-md); padding:12px 14px; text-align:center;">
+      <span style="font-size:0.78rem; font-weight:800; color:var(--muted); text-transform:uppercase; letter-spacing:0.04em; display:block; margin-bottom:8px;">
+        <i class="fa-solid fa-bolt me-1" style="color:var(--accent);"></i> Quick Demo Sign-In
+      </span>
+      <div style="display:flex; justify-content:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="fillCredentials('customer1@example.com', 'password123')" style="font-size:0.78rem; padding:4px 10px;">
+          <i class="fa-solid fa-user me-1" style="color:var(--teal);"></i> Demo Client
+        </button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="fillCredentials('rahul@electrics.com', 'password123')" style="font-size:0.78rem; padding:4px 10px;">
+          <i class="fa-solid fa-screwdriver-wrench me-1" style="color:var(--primary);"></i> Demo Provider
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top:1.5rem; text-align:center; padding-top:1.25rem; border-top:1px solid var(--border-light);">
+      <span style="font-size:0.88rem; color:var(--muted);">Are you an administrator?</span>
+      <a href="{{ url_for('admin_login') }}" class="btn btn-outline btn-sm" style="margin-left:8px; font-weight:700;">
+        <i class="fa-solid fa-shield-halved" style="color:var(--dark);"></i> Admin Portal
+      </a>
+    </div>
+
+    <div style="text-align:center; margin-top:1.5rem; font-size:0.92rem; color:var(--muted);">
+      Don't have an account yet? 
+      <a href="{{ url_for('register') }}" style="font-weight:800; color:var(--primary); margin-left:4px;">Create Account</a>
+    </div>
+
+  </div>
+</div>
+
+<script>
+function fillCredentials(email, pwd) {
+  document.getElementById('loginEmail').value = email;
+  document.getElementById('loginPassword').value = pwd;
+}
+document.getElementById('togglePasswordBtn')?.addEventListener('click', function() {
+  const pwd = document.getElementById('loginPassword');
+  const icon = document.getElementById('togglePasswordIcon');
+  if (pwd.type === 'password') {
+    pwd.type = 'text';
+    icon.classList.remove('fa-eye');
+    icon.classList.add('fa-eye-slash');
+  } else {
+    pwd.type = 'password';
+    icon.classList.remove('fa-eye-slash');
+    icon.classList.add('fa-eye');
+  }
+});
+</script>
+{% endblock %}

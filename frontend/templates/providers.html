@@ -1,0 +1,381 @@
+{% extends 'base.html' %}
+
+{% block title %}Find Service Professionals & Map - ServiceSphere{% endblock %}
+
+{% block content %}
+<!-- Leaflet.js Mapping Library CDN -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<div class="container" style="padding-top: 2.25rem;">
+  
+  <div class="section-header" style="text-align: left; margin: 0 0 1.75rem 0;">
+    <span class="section-tag">
+      {% if is_recommendation %}AI Smart Match{% else %}Local Marketplace{% endif %}
+    </span>
+    <h1 class="section-title">
+      {% if is_recommendation %}
+        <i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> AI Recommended Professionals
+      {% else %}
+        Find Local Service Experts & Live Map
+      {% endif %}
+    </h1>
+    <p class="section-subtitle" style="margin:0;">
+      Browse verified local pros on the interactive map, filter by rating & experience, check road distances, and book verified services.
+    </p>
+  </div>
+
+  <!-- AI RECOMMENDATION SEARCH WIDGET -->
+  <div style="background: linear-gradient(135deg, #4F46E5 0%, #6366F1 50%, #0D9488 100%); color: white; border-radius: var(--radius-xl); padding: 1.85rem 2rem; margin-bottom: 2rem; box-shadow: var(--shadow-lg); position:relative; overflow:hidden;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1.25rem; margin-bottom:1.25rem; position:relative; z-index:2;">
+      <div>
+        <span style="background:rgba(255,255,255,0.22); padding:4px 14px; border-radius:var(--radius-full); font-size:0.8rem; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; display:inline-flex; align-items:center; gap:6px;">
+          <i class="fa-solid fa-sparkles"></i> AI Intelligent Matchmaker
+        </span>
+        <h3 style="font-size:1.45rem; font-weight:800; margin-top:0.6rem; letter-spacing:-0.02em;">
+          Describe your service requirement in natural language
+        </h3>
+      </div>
+
+      <button type="button" id="btnUseMyLocation" class="btn btn-pill" style="background:white; color:var(--primary); font-weight:800; border:none; box-shadow:0 4px 12px rgba(0,0,0,0.15);">
+        <i class="fa-solid fa-location-crosshairs" style="color:var(--primary);"></i> Use My Location
+      </button>
+    </div>
+
+    <form method="GET" action="{{ url_for('recommend') }}" style="display:grid; grid-template-columns: 1fr auto; gap:12px; position:relative; z-index:2;">
+      <div style="position:relative;">
+        <input type="text" name="prompt" class="filter-input" style="background:white; padding:14px 20px 14px 44px; font-size:0.98rem; border:none; border-radius:var(--radius-md); box-shadow:0 4px 16px rgba(0,0,0,0.1); width:100%;" 
+               placeholder="e.g. I need an experienced electrician for switchboard wiring who is available today nearby..." 
+               value="{{ prompt_text or '' }}">
+        <i class="fa-solid fa-magnifying-glass" style="position:absolute; left:16px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:1.05rem;"></i>
+      </div>
+      <input type="hidden" name="user_lat" id="userLatInput" value="{{ user_lat or '' }}">
+      <input type="hidden" name="user_lon" id="userLonInput" value="{{ user_lon or '' }}">
+      <button type="submit" class="btn btn-secondary btn-lg btn-shimmer" style="padding:0.9rem 1.75rem; font-weight:800;">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Find AI Match
+      </button>
+    </form>
+    <div id="locationStatusText" style="font-size:0.86rem; opacity:0.92; margin-top:10px; font-weight:600;"></div>
+  </div>
+
+  <!-- INTERACTIVE LEAFLET.JS MAP CONTAINER -->
+  <div style="background:white; border-radius:var(--radius-xl); padding:14px; border:1px solid var(--border); box-shadow:var(--shadow-sm); margin-bottom:2.25rem;">
+    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px 12px 14px;">
+      <span style="font-weight:800; font-size:1.05rem; color:var(--dark); display:flex; align-items:center; gap:8px;">
+        <i class="fa-solid fa-map-location-dot" style="color:var(--primary); font-size:1.2rem;"></i> Live Provider Location Map
+      </span>
+      <span style="font-size:0.85rem; color:var(--muted); font-weight:600;">
+        <i class="fa-solid fa-hand-pointer me-1"></i> Click map pins to view pro details & book
+      </span>
+    </div>
+    <div id="providerMap" style="width: 100%; height: 380px; border-radius: var(--radius-md); border: 1px solid var(--border);"></div>
+  </div>
+
+  <div class="marketplace-layout">
+    
+    <!-- RESPONSIVE FILTER SIDEBAR -->
+    <aside class="filter-card">
+      <div class="filter-header">
+        <h3><i class="fa-solid fa-sliders" style="color:var(--primary);"></i> Filters</h3>
+        <a href="{{ url_for('providers') }}" style="font-size:0.84rem; font-weight:700; color:var(--primary);">Reset All</a>
+      </div>
+
+      <form method="GET" action="{{ url_for('providers') }}">
+        <!-- Keyword Search -->
+        <div class="filter-group">
+          <label><i class="fa-solid fa-magnifying-glass"></i> Keyword / Service</label>
+          <input type="text" name="q" class="filter-input" placeholder="e.g. Electrician, AC..." value="{{ filters.q if filters else '' }}">
+        </div>
+
+        <!-- Category Filter -->
+        <div class="filter-group">
+          <label><i class="fa-solid fa-list-check"></i> Category</label>
+          <select name="category" class="filter-input">
+            <option value="">All Categories</option>
+            {% for cat in categories %}
+              <option value="{{ cat }}" {% if filters and filters.category == cat %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <!-- Location Filter -->
+        <div class="filter-group">
+          <label><i class="fa-solid fa-location-dot"></i> City / Area</label>
+          <input type="text" name="city" class="filter-input" placeholder="e.g. Miraj, Sangli, Pune" value="{{ filters.city if filters else '' }}">
+        </div>
+
+        <!-- Minimum Rating Filter -->
+        <div class="filter-group">
+          <label><i class="fa-solid fa-star"></i> Minimum Rating</label>
+          <select name="min_rating" class="filter-input">
+            <option value="0">Any Rating</option>
+            <option value="4.5" {% if filters and filters.min_rating == 4.5 %}selected{% endif %}>4.5★ & Above</option>
+            <option value="4.0" {% if filters and filters.min_rating == 4.0 %}selected{% endif %}>4.0★ & Above</option>
+            <option value="3.0" {% if filters and filters.min_rating == 3.0 %}selected{% endif %}>3.0★ & Above</option>
+          </select>
+        </div>
+
+        <!-- Experience Filter -->
+        <div class="filter-group">
+          <label><i class="fa-solid fa-award"></i> Min Experience</label>
+          <select name="min_exp" class="filter-input">
+            <option value="0">Any Experience</option>
+            <option value="2" {% if filters and filters.min_exp == 2 %}selected{% endif %}>2+ Years</option>
+            <option value="5" {% if filters and filters.min_exp == 5 %}selected{% endif %}>5+ Years</option>
+            <option value="10" {% if filters and filters.min_exp == 10 %}selected{% endif %}>10+ Years</option>
+          </select>
+        </div>
+
+        <!-- Availability Filter -->
+        <div class="filter-group">
+          <label><i class="fa-solid fa-clock"></i> Availability</label>
+          <select name="availability" class="filter-input">
+            <option value="">All Statuses</option>
+            <option value="Available" {% if filters and filters.availability == 'Available' %}selected{% endif %}>Available Now</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full btn-shimmer" style="margin-top:1.25rem;">
+          <i class="fa-solid fa-filter"></i> Apply Filters
+        </button>
+      </form>
+    </aside>
+
+    <!-- MAIN MARKETPLACE LISTING AREA -->
+    <main>
+      <!-- Toolbar with Result Count & Sorting -->
+      <div class="marketplace-toolbar">
+        <span class="results-count">
+          Showing <strong>{{ providers|length }}</strong> verified professional{% if providers|length != 1 %}s{% endif %}
+        </span>
+
+        <form method="GET" action="{{ url_for('providers') }}" id="sortForm" class="sort-wrapper">
+          {% if filters %}
+            <input type="hidden" name="q" value="{{ filters.q }}">
+            <input type="hidden" name="category" value="{{ filters.category }}">
+            <input type="hidden" name="city" value="{{ filters.city }}">
+            <input type="hidden" name="min_rating" value="{{ filters.min_rating }}">
+            <input type="hidden" name="min_exp" value="{{ filters.min_exp }}">
+            <input type="hidden" name="availability" value="{{ filters.availability }}">
+          {% endif %}
+
+          <label for="sortSelect"><i class="fa-solid fa-arrow-down-short-wide"></i> Sort By:</label>
+          <select name="sort" id="sortSelect" class="filter-input" style="width: auto; padding: 6px 12px; font-weight:600;" onchange="this.form.submit();">
+            <option value="recommended" {% if filters and filters.sort == 'recommended' %}selected{% endif %}>Recommended</option>
+            <option value="nearest" {% if filters and filters.sort == 'nearest' %}selected{% endif %}>Nearest</option>
+            <option value="highest_rated" {% if filters and filters.sort == 'highest_rated' %}selected{% endif %}>Highest Rated</option>
+            <option value="experience" {% if filters and filters.sort == 'experience' %}selected{% endif %}>Most Experienced</option>
+            <option value="newest" {% if filters and filters.sort == 'newest' %}selected{% endif %}>Recently Added</option>
+          </select>
+        </form>
+      </div>
+
+      <!-- Provider Grid -->
+      {% if providers %}
+        <div class="provider-grid">
+          {% for p in providers %}
+            <div class="provider-card" id="providerCard-{{ p.id }}" onclick="highlightMarker({{ p.id }})" style="cursor:pointer;">
+              <div>
+                <div class="provider-card-header">
+                  <div class="avatar-wrapper">
+                    {{ p.name[:1] | upper }}
+                  </div>
+                  <div class="provider-meta">
+                    <h3>{{ p.name }}</h3>
+                    <div class="verified-badge">
+                      <i class="fa-solid fa-circle-check"></i> Verified
+                    </div>
+                    <div><span class="category-tag">{{ p.category }}</span></div>
+                  </div>
+                </div>
+
+                <!-- AI Recommendation Explanations Box -->
+                {% if p.explanations %}
+                  <div style="background:var(--primary-light); padding:10px 14px; border-radius:var(--radius-sm); margin-bottom:1rem; font-size:0.84rem; border-left:4px solid var(--primary);">
+                    <div style="font-weight:800; color:var(--primary); margin-bottom:4px;">
+                      <i class="fa-solid fa-robot"></i> Match Explanation:
+                    </div>
+                    {% for exp in p.explanations %}
+                      <div style="color:var(--dark); margin-bottom:2px; font-weight:500;">&bull; {{ exp }}</div>
+                    {% endfor %}
+                  </div>
+                {% endif %}
+
+                <p style="font-size:0.88rem; color:var(--dark-subtle); margin-bottom:1rem; line-height:1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                  {{ p.description or 'Experienced and trusted local service professional ready for high quality assistance.' }}
+                </p>
+
+                <ul class="provider-details-list">
+                  <li>
+                    <span class="rating-badge">
+                      <i class="fa-solid fa-star"></i> {{ '%.1f'|format(p.avg_rating) }}
+                    </span>
+                    <span style="font-size:0.82rem; color:var(--muted); font-weight:600;">({{ p.review_count if p.review_count is defined else 0 }} reviews)</span>
+                  </li>
+                  <li>
+                    <i class="fa-solid fa-award" style="color:var(--primary);"></i>
+                    <span><strong>{{ p.experience_years }} years</strong> field experience</span>
+                  </li>
+                  <li>
+                    <i class="fa-solid fa-location-dot" style="color:var(--danger);"></i>
+                    <span>{{ p.address or 'Local Area' }}</span>
+                    {% if p.distance_km is defined and p.distance_km is not none %}
+                      <strong style="color:var(--primary); font-size:0.82rem; margin-left:4px;"> &bull; {{ p.distance_label or ('~' ~ p.distance_km ~ ' km away') }}</strong>
+                    {% endif %}
+                  </li>
+                  <li>
+                    <i class="fa-solid fa-circle" style="color: {% if p.availability=='Available' %}var(--success){% else %}var(--muted){% endif %}; font-size:0.6rem;"></i>
+                    <span>Status: <strong>{{ p.availability }}</strong></span>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <div style="margin-bottom:1.15rem; display:flex; justify-content:space-between; align-items:center;">
+                  <div class="price-tag">₹{{ '%.0f'|format(p.get('starting_price') or 499) }} <span>starting visit</span></div>
+                  {% if p.recommendation_score is defined %}
+                    <span class="badge-status accepted" title="AI Match Score">
+                      <i class="fa-solid fa-robot"></i> {{ '%.0f'|format(p.recommendation_score * 100) }}% Match
+                    </span>
+                  {% endif %}
+                </div>
+                
+                <div class="provider-card-footer">
+                  <a href="{{ url_for('provider_detail', provider_id=p.id) }}" class="btn btn-outline btn-sm" style="flex:1; font-weight:700;">
+                    <i class="fa-solid fa-eye"></i> Profile
+                  </a>
+                  <a href="{{ url_for('provider_detail', provider_id=p.id) }}#book" class="btn btn-primary btn-sm btn-shimmer" style="flex:1; font-weight:700;">
+                    <i class="fa-solid fa-calendar-plus"></i> Book Now
+                  </a>
+                </div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="empty-state">
+          <div class="empty-icon">
+            <i class="fa-solid fa-user-slash"></i>
+          </div>
+          <h3>No Service Professionals Found</h3>
+          <p>We couldn't find any verified service providers matching your current search or filter criteria.</p>
+          <a href="{{ url_for('providers') }}" class="btn btn-primary btn-lg">
+            <i class="fa-solid fa-rotate"></i> Reset Filters
+          </a>
+        </div>
+      {% endif %}
+    </main>
+
+  </div>
+</div>
+
+<!-- LEAFLET.JS MAP INITIALIZATION SCRIPT -->
+<script>
+  let map, markersGroup = {};
+  const providersData = {{ providers | tojson }};
+
+  document.addEventListener("DOMContentLoaded", function () {
+    // Default Map Center: Miraj / Sangli region (16.8524, 74.5815)
+    let defaultLat = 16.8524;
+    let defaultLon = 74.5815;
+
+    map = L.map('providerMap').setView([defaultLat, defaultLon], 11);
+
+    // Load OpenStreetMap Tiles
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    // Place Markers for all Providers with Coordinates
+    let bounds = [];
+    providersData.forEach(p => {
+      let lat = parseFloat(p.latitude);
+      let lon = parseFloat(p.longitude);
+
+      if (lat && lon && lat !== 0 && lon !== 0) {
+        let marker = L.marker([lat, lon]).addTo(map);
+        bounds.push([lat, lon]);
+        markersGroup[p.id] = marker;
+
+        let popupHtml = `
+          <div style="font-family:var(--font-main); min-width:200px; padding:4px;">
+            <strong style="font-size:1rem; color:var(--dark); font-weight:800;">${p.name}</strong><br>
+            <span style="font-size:0.78rem; background:#EEF2FF; color:#4F46E5; padding:2px 8px; border-radius:999px; font-weight:700; display:inline-block; margin-top:2px;">${p.category}</span><br>
+            <div style="margin:6px 0; font-size:0.85rem; font-weight:600;">
+              ⭐ ${parseFloat(p.avg_rating || p.rating || 0).toFixed(1)}
+              ${p.verified ? ' &bull; <span style="color:#0284C7;">Verified Pro</span>' : ''}
+              ${p.distance_label ? ' &bull; ' + p.distance_label : ''}
+            </div>
+            <div style="font-size:0.8rem; color:var(--muted); margin-bottom:8px;">${p.address || 'Local area'}</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <a href="/provider/${p.id}" class="btn btn-outline btn-sm" style="font-size:0.78rem; padding:4px 9px;">Profile</a>
+              <a href="/provider/${p.id}#book" class="btn btn-primary btn-sm" style="font-size:0.78rem; padding:4px 9px;">Book</a>
+              ${p.latitude && p.longitude && p.latitude !== 0 && p.longitude !== 0 ? `<a target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${p.latitude},${p.longitude}&travelmode=driving" class="btn btn-secondary btn-sm" style="font-size:0.78rem; padding:4px 9px;">Directions</a>` : ''}
+            </div>
+          </div>
+        `;
+        marker.bindPopup(popupHtml);
+
+        marker.on('click', function () {
+          highlightCard(p.id);
+        });
+      }
+    });
+
+    if (bounds.length > 0) {
+      map.fitBounds(bounds, { padding: [35, 35] });
+    }
+
+    // "Use My Location" Geolocation Trigger
+    const locationBtn = document.getElementById("btnUseMyLocation");
+    if (locationBtn) {
+      locationBtn.addEventListener("click", function () {
+        const statusText = document.getElementById("locationStatusText");
+        if ("geolocation" in navigator) {
+          statusText.textContent = "Requesting device location...";
+          navigator.geolocation.getCurrentPosition(
+            function (position) {
+              const uLat = position.coords.latitude;
+              const uLon = position.coords.longitude;
+
+              document.getElementById("userLatInput").value = uLat;
+              document.getElementById("userLonInput").value = uLon;
+
+              statusText.innerHTML = `<span style="color:#D1FAE5;">✓ Location captured! Updating distance recommendations...</span>`;
+
+              const params = new URLSearchParams(window.location.search);
+              params.set("user_lat", uLat.toFixed(7));
+              params.set("user_lon", uLon.toFixed(7));
+              window.location.href = `${window.location.pathname}?${params.toString()}`;
+            },
+            function (error) {
+              statusText.textContent = "Location permission denied. Searching by entered area.";
+            }
+          );
+        } else {
+          statusText.textContent = "Geolocation is not supported by your browser.";
+        }
+      });
+    }
+  });
+
+  function highlightMarker(providerId) {
+    if (markersGroup[providerId]) {
+      let marker = markersGroup[providerId];
+      map.panTo(marker.getLatLng());
+      marker.openPopup();
+    }
+  }
+
+  function highlightCard(providerId) {
+    document.querySelectorAll(".provider-card").forEach(c => c.style.borderColor = "var(--border)");
+    let card = document.getElementById(`providerCard-${providerId}`);
+    if (card) {
+      card.style.borderColor = "var(--primary)";
+      card.style.boxShadow = "var(--shadow-glow-primary)";
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+</script>
+{% endblock %}

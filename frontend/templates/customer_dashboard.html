@@ -1,0 +1,422 @@
+{% extends 'base.html' %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+{% endblock %}
+
+{% block title %}Customer Dashboard - ServiceSphere{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top: 2.25rem;">
+  
+  <!-- DASHBOARD TOP HEADER -->
+  <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1.25rem; margin-bottom:2rem;">
+    <div>
+      <span class="section-tag">Client Portal</span>
+      <h1 class="section-title" style="text-align:left; margin:0;">
+        <i class="fa-solid fa-gauge-high" style="color:var(--primary);"></i> Customer Dashboard
+      </h1>
+      <p class="section-subtitle" style="text-align:left; margin:4px 0 0 0;">
+        Track real-time appointment statuses, manage service locations, and submit verified reviews.
+      </p>
+    </div>
+    <div>
+      <a href="{{ url_for('providers') }}" class="btn btn-primary btn-lg btn-shimmer" style="font-weight:800;">
+        <i class="fa-solid fa-calendar-plus"></i> Book New Service
+      </a>
+    </div>
+  </div>
+
+  <!-- SUMMARY METRIC STAT CARDS -->
+  <div class="dashboard-grid">
+    <div class="stat-card">
+      <div class="stat-icon indigo">
+        <i class="fa-solid fa-calendar-check"></i>
+      </div>
+      <div>
+        <div class="stat-number">{{ stats.total }}</div>
+        <div class="stat-label">Total Bookings</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon amber">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+      </div>
+      <div>
+        <div class="stat-number" style="color:#D97706;">{{ stats.upcoming }}</div>
+        <div class="stat-label">Upcoming & Active</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon emerald">
+        <i class="fa-solid fa-circle-check"></i>
+      </div>
+      <div>
+        <div class="stat-number" style="color:#10B981;">{{ stats.completed }}</div>
+        <div class="stat-label">Completed Jobs</div>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon rose">
+        <i class="fa-solid fa-circle-xmark"></i>
+      </div>
+      <div>
+        <div class="stat-number" style="color:#EF4444;">{{ stats.cancelled }}</div>
+        <div class="stat-label">Cancelled</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- UPCOMING SERVICE HIGHLIGHT WIDGET -->
+  {% set upcoming_bookings = bookings | selectattr('status', 'in', ['Pending', 'Accepted', 'In Progress']) | list %}
+  {% if upcoming_bookings %}
+    {% set next_booking = upcoming_bookings[0] %}
+    <div style="background: linear-gradient(135deg, #4F46E5 0%, #6366F1 50%, #0D9488 100%); color: white; border-radius: var(--radius-xl); padding: 2rem; margin-bottom: 2.25rem; box-shadow: var(--shadow-lg); position:relative; overflow:hidden;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1.25rem; position:relative; z-index:2;">
+        <div>
+          <span style="background:rgba(255,255,255,0.22); padding:4px 14px; border-radius:var(--radius-full); font-size:0.78rem; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; display:inline-flex; align-items:center; gap:6px;">
+            <i class="fa-solid fa-bell"></i> Next Scheduled Appointment
+          </span>
+          <h2 style="font-size:1.75rem; font-weight:900; margin-top:0.6rem; margin-bottom:0.35rem; letter-spacing:-0.02em;">
+            {{ next_booking.provider_name }} &bull; <span style="opacity:0.9; font-weight:600; font-size:1.35rem;">{{ next_booking.category }}</span>
+          </h2>
+          <div style="opacity:0.95; font-size:0.94rem; display:flex; flex-wrap:wrap; gap:1.25rem; margin-top:0.5rem;">
+            <span><i class="fa-solid fa-phone me-1"></i> Contact: <strong>{{ next_booking.provider_phone }}</strong></span>
+            <span><i class="fa-solid fa-location-dot me-1"></i> Area: {{ next_booking.address }}</span>
+          </div>
+        </div>
+
+        <div style="text-align:right;">
+          <div style="font-size:1.35rem; font-weight:900; margin-bottom:0.5rem; display:flex; align-items:center; justify-content:flex-end; gap:8px;">
+            <i class="fa-solid fa-calendar-day"></i> {{ next_booking.service_date }}
+          </div>
+          <span class="badge-status {{ next_booking.status | lower | replace(' ', '-') }}" style="font-size:0.9rem; padding:6px 16px; background:white; font-weight:800;">
+            Status: {{ next_booking.status }}
+          </span>
+        </div>
+      </div>
+    </div>
+  {% endif %}
+
+  <!-- PRIVATE CUSTOMER SERVICE LOCATION CARD -->
+  <section class="location-card">
+    <div class="location-card-header">
+      <div>
+        <h2 style="font-size:1.25rem; font-weight:800; margin:0 0 0.35rem; color:var(--dark);">
+          <i class="fa-solid fa-house-user" style="color:var(--primary);"></i> My Default Service Location
+        </h2>
+        <p style="margin:0; color:var(--muted); font-size:0.88rem;">
+          Save your primary service location for instant one-click booking autofill. This coordinate is kept private and never shown on public search maps.
+        </p>
+      </div>
+      <span class="location-private-badge"><i class="fa-solid fa-lock" style="color:var(--success-dark);"></i> Private & Protected</span>
+    </div>
+
+    <form method="POST" action="{{ url_for('save_customer_location') }}" id="customerLocationForm">
+      <div class="filter-group">
+        <label>Service Address / Landmark <span style="color:var(--danger);">*</span></label>
+        <input type="text" name="address" id="customerLocationAddress" class="filter-input" value="{{ customer_location.address if customer_location else '' }}" required placeholder="Enter your home or business address">
+      </div>
+
+      <div class="location-actions">
+        <button type="button" id="customerSelectMap" class="btn btn-outline btn-sm"><i class="fa-solid fa-map-location-dot"></i> Select on Map</button>
+        <button type="button" id="customerUseLocation" class="btn btn-outline btn-sm"><i class="fa-solid fa-location-crosshairs"></i> Use GPS</button>
+        <button type="submit" class="btn btn-primary btn-sm btn-shimmer"><i class="fa-solid fa-floppy-disk"></i> Save Location</button>
+        <span id="customerLocationStatus" class="location-status" style="align-self:center;"></span>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:10px;">
+        <div class="filter-group">
+          <label>Latitude Coordinate</label>
+          <input type="number" step="0.0000001" name="latitude" id="customerLatitude" class="filter-input" value="{{ customer_location.latitude if customer_location and customer_location.latitude else '' }}" inputmode="decimal">
+        </div>
+        <div class="filter-group">
+          <label>Longitude Coordinate</label>
+          <input type="number" step="0.0000001" name="longitude" id="customerLongitude" class="filter-input" value="{{ customer_location.longitude if customer_location and customer_location.longitude else '' }}" inputmode="decimal">
+        </div>
+      </div>
+      <div id="customerLocationMap" class="location-map"></div>
+      <p class="location-map-note"><i class="fa-solid fa-hand-pointer me-1"></i> Click anywhere on the map or drag the marker to calibrate your exact doorway coordinates.</p>
+    </form>
+  </section>
+
+  <!-- BOOKINGS TABLE -->
+  <div class="table-card">
+    <div style="padding:1.35rem 1.75rem; border-bottom:1px solid var(--border-light); display:flex; justify-content:space-between; align-items:center;">
+      <h3 style="font-size:1.25rem; font-weight:800; color:var(--dark); margin:0;">
+        <i class="fa-solid fa-list-check" style="color:var(--primary);"></i> My Booking History
+      </h3>
+      <span style="font-size:0.85rem; color:var(--muted); font-weight:600;">
+        {{ bookings|length }} total request{% if bookings|length != 1 %}s{% endif %}
+      </span>
+    </div>
+
+    {% if bookings %}
+      <div class="table-responsive">
+        <table class="custom-table">
+          <thead>
+            <tr>
+              <th>Provider / Service</th>
+              <th>Category</th>
+              <th>Scheduled Date</th>
+              <th>Status</th>
+              <th>Requirement Message</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for b in bookings %}
+              <tr>
+                <td>
+                  <strong style="font-size:0.98rem;">{{ b.provider_name }}</strong><br>
+                  <span style="font-size:0.82rem; color:var(--muted); font-weight:500;">📞 {{ b.provider_phone }}</span>
+                </td>
+                <td><span class="category-tag">{{ b.category }}</span></td>
+                <td>
+                  <div style="font-weight:700; color:var(--dark);">
+                    <i class="fa-regular fa-calendar me-1" style="color:var(--primary);"></i> {{ b.service_date }}
+                  </div>
+                </td>
+                <td>
+                  <span class="badge-status {{ b.status | lower | replace(' ', '-') }}">
+                    {{ b.status }}
+                  </span>
+                </td>
+                <td style="max-width:240px; font-size:0.88rem; color:var(--dark-subtle); line-height:1.4;">
+                  {{ b.message or 'Standard service request.' }}
+                </td>
+                <td>
+                  {% if b.provider_latitude and b.provider_longitude and b.provider_latitude != 0 and b.provider_longitude != 0 %}
+                    <button type="button" class="btn btn-outline btn-sm" onclick="showBookingMap({{ b.provider_latitude }},{{ b.provider_longitude }},'{{ b.provider_name|e }}', '{{ b.service_latitude or '' }}', '{{ b.service_longitude or '' }}')">
+                      <i class="fa-solid fa-map-location-dot" style="color:var(--primary);"></i> Map Route
+                    </button>
+                  {% endif %}
+                  {% if b.service_latitude and b.service_longitude %}
+                    <span style="display:block; font-size:0.75rem; color:var(--success-dark); margin-top:4px; font-weight:600;"><i class="fa-solid fa-circle-check"></i> Location linked</span>
+                  {% endif %}
+                  <div style="display:flex; gap:6px; margin-top:6px;">
+                    <a href="{{ url_for('provider_detail', provider_id=b.provider_id) }}" class="btn btn-outline btn-sm">
+                      <i class="fa-solid fa-eye"></i> View Pro
+                    </a>
+                    {% if b.status == 'Completed' %}
+                      <a href="{{ url_for('provider_detail', provider_id=b.provider_id) }}#review" class="btn btn-secondary btn-sm">
+                        <i class="fa-solid fa-star"></i> Review
+                      </a>
+                    {% elif b.status in ['Pending', 'Accepted'] %}
+                      <form method="POST" action="{{ url_for('update_booking', booking_id=b.id) }}" onsubmit="return confirm('Are you sure you want to cancel this booking request?');">
+                        <input type="hidden" name="status" value="Cancelled">
+                        <button class="btn btn-outline btn-sm" style="color:var(--danger); border-color:var(--danger-light);">
+                          <i class="fa-solid fa-xmark"></i> Cancel
+                        </button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <i class="fa-solid fa-calendar-xmark empty-icon"></i>
+        <h3>No Service Bookings Yet</h3>
+        <p>You haven't requested any local service professionals. Browse our verified categories to get started!</p>
+        <a href="{{ url_for('providers') }}" class="btn btn-primary btn-lg btn-shimmer">
+          <i class="fa-solid fa-magnifying-glass"></i> Find Professionals
+        </a>
+      </div>
+    {% endif %}
+  </div>
+
+  <!-- ROUTE / PROVIDER MAP MODAL -->
+  <div class="modal-overlay" id="customerMapModal">
+    <div class="modal-card" style="max-width:760px;">
+      <div class="modal-header">
+        <h3><i class="fa-solid fa-map-location-dot" style="color:var(--primary);"></i> Provider Location & Road Route</h3>
+        <button class="modal-close" onclick="closeCustomerMap()">&times;</button>
+      </div>
+      <div id="customerBookingMap" style="height:380px; border-radius:14px; overflow:hidden; border:1px solid var(--border);"></div>
+      <div id="customerRouteStatus" class="location-status" style="margin-top:8px;"></div>
+      <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:0.82rem; color:var(--muted);">Road route calculated via open routing API</span>
+        <button type="button" id="customerExternalDirections" class="btn btn-primary btn-sm">
+          <i class="fa-solid fa-diamond-turn-right"></i> Open in Google Maps
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- RECENT NOTIFICATIONS SECTION -->
+  {% if notifications %}
+    <div class="detail-section" style="margin-top:2.25rem;">
+      <h3 style="font-size:1.25rem; font-weight:800; margin-bottom:1.25rem;">
+        <i class="fa-solid fa-bell" style="color:var(--accent);"></i> Recent Activity & Alerts
+      </h3>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        {% for n in notifications %}
+          <div style="padding:12px 16px; background: {% if not n.is_read %}var(--primary-light){% else %}var(--light-bg){% endif %}; border-radius:var(--radius-md); border:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; transition:var(--transition-fast);">
+            <div style="display:flex; align-items:center; gap:12px;">
+              <div style="width:36px; height:36px; border-radius:var(--radius-full); background:white; color:var(--primary); display:flex; align-items:center; justify-content:center; box-shadow:var(--shadow-xs); font-size:0.9rem;">
+                <i class="fa-solid fa-envelope-open"></i>
+              </div>
+              <span style="font-size:0.92rem; font-weight:600; color:var(--dark);">{{ n.message }}</span>
+            </div>
+            <span style="font-size:0.8rem; color:var(--muted); font-weight:600;">{{ n.created_at | strftime_safe('%b %d, %H:%M') if n.created_at else '' }}</span>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  {% endif %}
+
+</div>
+
+<script>
+let customerLocationMap = null;
+let customerLocationMarker = null;
+let customerBookingMap = null;
+let customerRouteLayer = null;
+
+function validCustomerCoords(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) &&
+    lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+    !(lat === 0 && lon === 0);
+}
+
+function initCustomerLocationMap() {
+  const mapEl = document.getElementById("customerLocationMap");
+  const latEl = document.getElementById("customerLatitude");
+  const lonEl = document.getElementById("customerLongitude");
+  const status = document.getElementById("customerLocationStatus");
+  if (!mapEl || !window.L) return;
+
+  const initialLat = parseFloat(latEl.value);
+  const initialLon = parseFloat(lonEl.value);
+  customerLocationMap = L.map(mapEl).setView(
+    validCustomerCoords(initialLat, initialLon) ? [initialLat, initialLon] : [20.5937, 78.9629],
+    validCustomerCoords(initialLat, initialLon) ? 15 : 5
+  );
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(customerLocationMap);
+
+  function setPoint(lat, lon) {
+    if (!validCustomerCoords(lat, lon)) return;
+    latEl.value = lat.toFixed(7);
+    lonEl.value = lon.toFixed(7);
+    if (!customerLocationMarker) {
+      customerLocationMarker = L.marker([lat, lon], {draggable:true}).addTo(customerLocationMap);
+      customerLocationMarker.on("dragend", function () {
+        const p = customerLocationMarker.getLatLng();
+        latEl.value = p.lat.toFixed(7);
+        lonEl.value = p.lng.toFixed(7);
+        status.textContent = "Marker moved. Click Save Location.";
+      });
+    } else customerLocationMarker.setLatLng([lat, lon]);
+    customerLocationMap.setView([lat, lon], 16);
+  }
+
+  customerLocationMap.on("click", e => {
+    setPoint(e.latlng.lat, e.latlng.lng);
+    status.textContent = "Map point selected. Click Save Location.";
+  });
+
+  if (validCustomerCoords(initialLat, initialLon)) setPoint(initialLat, initialLon);
+  document.getElementById("customerSelectMap")?.addEventListener("click",()=>{document.getElementById("customerLocationMap")?.scrollIntoView({behavior:"smooth",block:"center"});status.textContent="Click the map to select your service location.";});
+
+  document.getElementById("customerUseLocation")?.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      status.textContent = "GPS is not supported. Select the map point instead.";
+      return;
+    }
+    status.textContent = "Requesting GPS permission...";
+    navigator.geolocation.getCurrentPosition(pos => {
+      setPoint(pos.coords.latitude, pos.coords.longitude);
+      status.textContent = "✓ Current location captured. Click Save Location.";
+      const address = document.getElementById("customerLocationAddress");
+      if (address && !address.value.trim()) address.value = "Current GPS service location";
+    }, () => {
+      status.textContent = "GPS permission denied. Enter your address or select the map point.";
+    }, {enableHighAccuracy:true, timeout:10000, maximumAge:60000});
+  });
+}
+
+function openExternalCustomerDirections(startLat, startLon, endLat, endLon) {
+  const origin = validCustomerCoords(startLat, startLon) ? `${startLat},${startLon}` : "";
+  const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(`${endLat},${endLon}`)}&travelmode=driving`;
+  window.open(url, "_blank", "noopener");
+}
+
+async function showBookingMap(providerLat, providerLon, providerName, serviceLat, serviceLon) {
+  const modal = document.getElementById("customerMapModal");
+  const status = document.getElementById("customerRouteStatus");
+  const button = document.getElementById("customerExternalDirections");
+  modal.classList.add("active");
+
+  let startLat = parseFloat(serviceLat);
+  let startLon = parseFloat(serviceLon);
+
+  if (!validCustomerCoords(startLat, startLon)) {
+    startLat = parseFloat(document.getElementById("customerLatitude")?.value);
+    startLon = parseFloat(document.getElementById("customerLongitude")?.value);
+  }
+
+  if (!validCustomerCoords(startLat, startLon)) {
+    if (navigator.geolocation) {
+      status.textContent = "Your booking has no saved coordinates. Requesting current GPS...";
+      try {
+        const pos = await new Promise((resolve, reject) =>
+          navigator.geolocation.getCurrentPosition(resolve, reject, {enableHighAccuracy:true, timeout:10000})
+        );
+        startLat = pos.coords.latitude;
+        startLon = pos.coords.longitude;
+      } catch (e) {
+        status.textContent = "No customer coordinates available. Use external directions from your device.";
+      }
+    }
+  }
+
+  button.onclick = () => openExternalCustomerDirections(startLat, startLon, providerLat, providerLon);
+
+  setTimeout(async () => {
+    if (!window.L) return;
+    if (customerBookingMap) customerBookingMap.remove();
+    customerBookingMap = L.map("customerBookingMap").setView([providerLat, providerLon], 14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom:19, attribution:"&copy; OpenStreetMap contributors"
+    }).addTo(customerBookingMap);
+    L.marker([providerLat, providerLon]).addTo(customerBookingMap)
+      .bindPopup("<strong>" + providerName + "</strong><br>Business Location").openPopup();
+
+    if (customerRouteLayer) customerRouteLayer.remove();
+
+    if (validCustomerCoords(startLat, startLon)) {
+      L.marker([startLat, startLon]).addTo(customerBookingMap).bindPopup("<strong>Your service address</strong>");
+      try {
+        const response = await fetch(`/api/route?start_lat=${startLat}&start_lon=${startLon}&end_lat=${providerLat}&end_lon=${providerLon}`);
+        const data = await response.json();
+        if (data.success && data.geometry) {
+          customerRouteLayer = L.geoJSON(data.geometry).addTo(customerBookingMap);
+          customerBookingMap.fitBounds(customerRouteLayer.getBounds(), {padding:[30,30]});
+          status.innerHTML = `<span class="route-summary"><span><i class="fa-solid fa-road me-1"></i> Road Distance: ${data.distance_km} km</span><span><i class="fa-solid fa-clock me-1"></i> Duration: ~${data.duration_min} min</span></span>`;
+        } else {
+          status.textContent = "Road routing is unavailable. Use external navigation.";
+        }
+      } catch (e) {
+        status.textContent = "Road routing is unavailable. Use external navigation.";
+      }
+    } else {
+      status.textContent = "No saved customer coordinates. External navigation will use your device location.";
+    }
+  }, 50);
+}
+
+function closeCustomerMap(){document.getElementById("customerMapModal").classList.remove("active");}
+
+document.addEventListener("DOMContentLoaded", initCustomerLocationMap);
+</script>
+{% endblock %}

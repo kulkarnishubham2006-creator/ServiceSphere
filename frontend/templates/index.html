@@ -1,0 +1,309 @@
+{% extends 'base.html' %}
+
+{% block title %}ServiceSphere - Find Trusted Home Service Experts Near You{% endblock %}
+
+{% block content %}
+
+<!-- ===== HERO SECTION ===== -->
+<section class="hero-section">
+  <div class="container hero-content">
+    <div class="hero-pill">
+      <span class="hero-pill-badge">Verified Pros</span>
+      <span><i class="fa-solid fa-shield-check me-1"></i> 100% Background-Checked Local Experts</span>
+    </div>
+
+    <h1 class="hero-title">
+      Find Trusted<br><span>Home Service</span><br>Experts Near You
+    </h1>
+
+    <p class="hero-subtitle">
+      Book top-rated electricians, plumbers, cleaners, carpenters and local specialists — with transparent pricing and verified reviews.
+    </p>
+
+    <!-- Search Form -->
+    <div class="hero-search-box">
+      <form class="search-form" action="{{ url_for('providers') }}" method="GET">
+        <div class="form-group-input">
+          <i class="fa-solid fa-magnifying-glass"></i>
+          <input type="text" name="q" placeholder="Service needed (e.g. Electrician, Plumber…)">
+        </div>
+        <div class="form-group-input">
+          <i class="fa-solid fa-location-dot"></i>
+          <input type="text" name="city" placeholder="Your area or city…">
+        </div>
+        <button type="submit" class="btn btn-green btn-lg">
+          <i class="fa-solid fa-magnifying-glass"></i> Search
+        </button>
+      </form>
+    </div>
+
+    <!-- Quick Category Tags -->
+    <div class="hero-quick-tags">
+      <span style="font-size:0.78rem; font-weight:600; color:rgba(255,255,255,0.5); margin-right:4px;">Popular:</span>
+      <a href="{{ url_for('providers', category='Electrician') }}" class="hero-quick-tag">
+        <i class="fa-solid fa-bolt"></i> Electrician
+      </a>
+      <a href="{{ url_for('providers', category='Plumber') }}" class="hero-quick-tag">
+        <i class="fa-solid fa-faucet-drip"></i> Plumber
+      </a>
+      <a href="{{ url_for('providers', category='Home Cleaning') }}" class="hero-quick-tag">
+        <i class="fa-solid fa-broom"></i> Cleaning
+      </a>
+      <a href="{{ url_for('providers', category='AC Repair') }}" class="hero-quick-tag">
+        <i class="fa-solid fa-snowflake"></i> AC Repair
+      </a>
+      <a href="{{ url_for('providers', category='Carpenter') }}" class="hero-quick-tag">
+        <i class="fa-solid fa-hammer"></i> Carpenter
+      </a>
+      <a href="{{ url_for('providers', category='Painter') }}" class="hero-quick-tag">
+        <i class="fa-solid fa-paint-roller"></i> Painter
+      </a>
+    </div>
+
+    <!-- Social Proof -->
+    <div class="hero-social-proof">
+      <div class="proof-chip">
+        <i class="fa-solid fa-star"></i>
+        <span><strong>4.9/5</strong> Customer Rating</span>
+      </div>
+      <div class="proof-chip">
+        <i class="fa-solid fa-certificate"></i>
+        <span><strong>100%</strong> Certified Pros</span>
+      </div>
+      <div class="proof-chip">
+        <i class="fa-solid fa-bolt"></i>
+        <span><strong>15-Min</strong> Response Time</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== SERVICE CATEGORIES ===== -->
+<div class="container">
+  <div class="section-header">
+    <span class="section-tag">Top Categories</span>
+    <h2 class="section-title">Popular Services For Every Need</h2>
+    <p class="section-subtitle">Explore verified local experts tailored for quick residential and business service calls</p>
+  </div>
+
+  <div class="popular-grid">
+    {% set category_images = {
+      'electrician': 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=600&q=75',
+      'plumber': 'https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?w=600&q=75',
+      'home cleaning': 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=600&q=75',
+      'ac repair': 'https://images.unsplash.com/photo-1504297050568-910d24c426d3?w=600&q=75',
+      'carpenter': 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=600&q=75',
+      'painter': 'https://images.unsplash.com/photo-1562259949-e8e7689d7828?w=600&q=75',
+      'mechanic': 'https://images.unsplash.com/photo-1632823469850-2f77dd9c7f93?w=600&q=75'
+    } %}
+
+    {% for card in popular_cards %}
+      {% set pro_count = namespace(val=0) %}
+      {% for cat in categories %}
+        {% if cat.category | lower == card.name | lower %}
+          {% set pro_count.val = cat.pro_count %}
+        {% endif %}
+      {% endfor %}
+      {% set img_url = category_images.get(card.name | lower, 'https://images.unsplash.com/photo-1556909114-f6e7ad7d3136?w=600&q=75') %}
+
+      <a href="{{ url_for('providers', category=card.name) }}" class="service-card">
+        <div style="overflow:hidden; height:180px;">
+          <img
+            src="{{ img_url }}"
+            alt="{{ card.name }}"
+            class="service-card-image"
+            loading="lazy"
+            onerror="this.style.display='none'"
+          >
+        </div>
+        <div class="service-card-body">
+          <div class="service-icon-wrapper">
+            <i class="fa-solid {{ card.icon }}"></i>
+          </div>
+          <h3>{{ card.name }}</h3>
+          <p>{{ card.desc }}</p>
+          <span class="category-tag">
+            <i class="fa-solid fa-user-check"></i>
+            {% if pro_count.val > 0 %}{{ pro_count.val }} Pros Available{% else %}Verified Experts{% endif %}
+          </span>
+          <div class="service-arrow">
+            <i class="fa-solid fa-arrow-right"></i>
+          </div>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ===== FEATURED PROVIDERS ===== -->
+{% if providers %}
+<div class="container" style="margin-top:4rem;">
+  <div class="section-header">
+    <span class="section-tag">Verified &amp; Highly Rated</span>
+    <h2 class="section-title">Top Rated Service Specialists</h2>
+    <p class="section-subtitle">Direct bookings with our highest-rated, background-checked professionals</p>
+  </div>
+
+  <div class="provider-grid">
+    {% for p in providers %}
+      <div class="provider-card">
+        <div>
+          <div class="provider-card-header">
+            <div class="avatar-wrapper">
+              {{ p.name[:1] | upper }}
+            </div>
+            <div class="provider-meta">
+              <h3>{{ p.name }}</h3>
+              <div class="verified-badge">
+                <i class="fa-solid fa-circle-check"></i> Verified Pro
+              </div>
+              <div><span class="category-tag" style="margin-top:5px;">{{ p.category }}</span></div>
+            </div>
+          </div>
+
+          <ul class="provider-details-list">
+            <li>
+              <span class="rating-badge">
+                <i class="fa-solid fa-star"></i> {{ '%.1f'|format(p.avg_rating) }}
+              </span>
+              <span style="font-size:0.82rem; color:var(--muted); font-weight:500;">({{ p.review_count }} reviews)</span>
+            </li>
+            <li>
+              <i class="fa-solid fa-award" style="color:var(--primary);"></i>
+              <span><strong>{{ p.experience_years }} yrs</strong> experience</span>
+            </li>
+            <li>
+              <i class="fa-solid fa-location-dot" style="color:var(--danger);"></i>
+              <span>{{ p.address or 'Local Service Area' }}</span>
+            </li>
+            <li>
+              <i class="fa-solid fa-circle" style="color:{% if p.availability=='Available' %}var(--success){% else %}var(--muted){% endif %}; font-size:0.6rem;"></i>
+              <span>Status: <strong style="color:{% if p.availability=='Available' %}var(--success-dark){% else %}var(--muted){% endif %};">{{ p.availability }}</strong></span>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <div style="margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center;">
+            <div class="price-tag">₹{{ '%.0f'|format(p.get('starting_price') or 499) }} <span>starting visit</span></div>
+          </div>
+          <div class="provider-card-footer">
+            <a href="{{ url_for('provider_detail', provider_id=p.id) }}" class="btn btn-primary btn-full">
+              <i class="fa-solid fa-calendar-check"></i> View Profile &amp; Book
+            </a>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div style="text-align:center; margin-top:2rem;">
+    <a href="{{ url_for('providers') }}" class="btn btn-outline btn-lg">
+      Browse All Professionals <i class="fa-solid fa-arrow-right ms-1"></i>
+    </a>
+  </div>
+</div>
+{% endif %}
+
+<!-- ===== WHY CHOOSE SERVICESPHERE ===== -->
+<section class="trust-section">
+  <div class="container">
+    <div class="section-header">
+      <span class="section-tag">Peace Of Mind</span>
+      <h2 class="section-title">Why Choose ServiceSphere?</h2>
+      <p class="section-subtitle">Your safest, fastest, and most transparent way to hire local expertise</p>
+    </div>
+
+    <div class="trust-grid">
+      <div class="trust-card">
+        <div class="trust-icon"><i class="fa-solid fa-user-shield"></i></div>
+        <div>
+          <h4>100% Verified Professionals</h4>
+          <p>Every provider undergoes mandatory identity, credential, and background verification before listing.</p>
+        </div>
+      </div>
+      <div class="trust-card">
+        <div class="trust-icon"><i class="fa-solid fa-star-half-stroke"></i></div>
+        <div>
+          <h4>Authentic Customer Reviews</h4>
+          <p>Real feedback with AI sentiment analysis to guarantee truthful, unmanipulated ratings.</p>
+        </div>
+      </div>
+      <div class="trust-card">
+        <div class="trust-icon"><i class="fa-solid fa-calendar-check"></i></div>
+        <div>
+          <h4>Instant Frictionless Booking</h4>
+          <p>Schedule visits in seconds, specify job details, and track your booking status in real-time.</p>
+        </div>
+      </div>
+      <div class="trust-card">
+        <div class="trust-icon"><i class="fa-solid fa-map-location-dot"></i></div>
+        <div>
+          <h4>GPS &amp; Interactive Routing</h4>
+          <p>Explore providers on live maps, calculate road distances, and navigate directly with Google Maps.</p>
+        </div>
+      </div>
+      <div class="trust-card">
+        <div class="trust-icon"><i class="fa-solid fa-tags"></i></div>
+        <div>
+          <h4>Transparent Upfront Pricing</h4>
+          <p>Clear starting rates, zero hidden commissions, and safe pay-after-service convenience.</p>
+        </div>
+      </div>
+      <div class="trust-card">
+        <div class="trust-icon"><i class="fa-solid fa-headset"></i></div>
+        <div>
+          <h4>Customer Protection &amp; Support</h4>
+          <p>Dedicated support to assist with rescheduling, queries, and dispute-free service fulfillment.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== PLATFORM STATS ===== -->
+<div class="container">
+  <section class="stats-section">
+    <div class="stats-grid">
+      <div class="stat-item">
+        <h3>{{ stats.total_pros }}+</h3>
+        <p>Verified Professionals</p>
+      </div>
+      <div class="stat-item">
+        <h3>{{ stats.total_bookings }}+</h3>
+        <p>Successful Bookings</p>
+      </div>
+      <div class="stat-item">
+        <h3>{{ stats.avg_rating }} ⭐</h3>
+        <p>Customer Satisfaction</p>
+      </div>
+      <div class="stat-item">
+        <h3>{{ stats.total_categories }}+</h3>
+        <p>Specialized Categories</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ===== CTA BANNER ===== -->
+<div class="container" style="margin-bottom:3rem;">
+  <div class="cta-banner">
+    <div style="position:relative; z-index:2; max-width:640px; margin:0 auto;">
+      <span style="display:inline-block; background:rgba(168,232,107,0.15); border:1px solid rgba(168,232,107,0.3); color:var(--accent); padding:5px 14px; border-radius:9999px; font-size:0.78rem; font-weight:800; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:1rem;">
+        <i class="fa-solid fa-handshake-simple me-1"></i> Partner with ServiceSphere
+      </span>
+      <h2>Are You a Skilled Service Professional?</h2>
+      <p>Grow your local business, get direct customer requests, and showcase your verified badge on ServiceSphere.</p>
+      <div class="cta-banner-actions">
+        <a href="{{ url_for('register') }}" class="btn btn-green btn-lg">
+          <i class="fa-solid fa-user-plus"></i> Join as Provider
+        </a>
+        <a href="{{ url_for('providers') }}" class="btn btn-outline btn-lg" style="background:transparent; border-color:rgba(255,255,255,0.2); color:rgba(255,255,255,0.85);">
+          <i class="fa-solid fa-magnifying-glass"></i> Explore Services
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% endblock %}

@@ -1,0 +1,589 @@
+{% extends 'base.html' %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+let providerRouteMap = null;
+let providerRouteLayer = null;
+let bookingLocationMap = null;
+let bookingLocationMarker = null;
+
+function validCoords(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) &&
+    lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180 &&
+    !(lat === 0 && lon === 0);
+}
+
+function externalDirections(startLat, startLon, endLat, endLon) {
+  const origin = validCoords(startLat, startLon) ? `${startLat},${startLon}` : "";
+  const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(`${endLat},${endLon}`)}&travelmode=driving`;
+  window.open(url, "_blank", "noopener");
+}
+
+async function showProviderRoute(startLat, startLon) {
+  const endLat = parseFloat("{{ provider.latitude or 0 }}");
+  const endLon = parseFloat("{{ provider.longitude or 0 }}");
+  const mapEl = document.getElementById("providerRouteMap");
+  const status = document.getElementById("providerRouteStatus");
+  const directionsBtn = document.getElementById("providerDirectionsBtn");
+
+  if (!validCoords(endLat, endLon)) {
+    status.textContent = "Business location has not been added yet.";
+    return;
+  }
+
+  if (!validCoords(startLat, startLon)) {
+    status.textContent = "Your location is not available. External navigation can use your device location.";
+    if (directionsBtn) directionsBtn.onclick = () => externalDirections(null, null, endLat, endLon);
+    return;
+  }
+
+  if (directionsBtn) directionsBtn.onclick = () => externalDirections(startLat, startLon, endLat, endLon);
+  if (!window.L || !mapEl) return;
+
+  if (!providerRouteMap) {
+    providerRouteMap = L.map(mapEl).setView([endLat, endLon], 14);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19, attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(providerRouteMap);
+  } else {
+    providerRouteMap.invalidateSize();
+  }
+
+  if (providerRouteLayer) providerRouteLayer.remove();
+  providerRouteMap.eachLayer(layer => {
+    if (layer instanceof L.Marker) providerRouteMap.removeLayer(layer);
+  });
+  L.marker([endLat, endLon]).addTo(providerRouteMap)
+    .bindPopup("<strong>{{ provider.name|e }}</strong><br>Business Location").openPopup();
+  L.marker([startLat, startLon]).addTo(providerRouteMap)
+    .bindPopup("<strong>Your location</strong>");
+
+  try {
+    status.textContent = "Calculating approximate road route...";
+    const response = await fetch(`/api/route?start_lat=${startLat}&start_lon=${startLon}&end_lat=${endLat}&end_lon=${endLon}`);
+    const data = await response.json();
+    if (data.success && data.geometry) {
+      providerRouteLayer = L.geoJSON(data.geometry).addTo(providerRouteMap);
+      providerRouteMap.fitBounds(providerRouteLayer.getBounds(), {padding:[30,30]});
+      status.innerHTML = `<span class="route-summary"><span><i class="fa-solid fa-road me-1"></i> Road Distance: ${data.distance_km} km</span><span><i class="fa-solid fa-clock me-1"></i> Approx. ${data.duration_min} min</span></span>`;
+    } else {
+      status.textContent = "Road routing is unavailable. Use external navigation.";
+    }
+  } catch (e) {
+    status.textContent = "Road routing is unavailable. Use external navigation.";
+  }
+}
+
+function useCustomerGPSForProvider() {
+  const status = document.getElementById("providerRouteStatus");
+  if (!navigator.geolocation) {
+    status.textContent = "GPS is not supported. Use external navigation or save your location in the dashboard.";
+    return;
+  }
+  status.textContent = "Requesting GPS permission...";
+  navigator.geolocation.getCurrentPosition(pos => {
+    showProviderRoute(pos.coords.latitude, pos.coords.longitude);
+  }, () => {
+    status.textContent = "GPS permission denied. Save your location in the customer dashboard or use external navigation.";
+  }, {enableHighAccuracy:true, timeout:10000, maximumAge:60000});
+}
+
+function initBookingLocationMap() {
+  const mapEl = document.getElementById("bookingLocationMap");
+  const latEl = document.getElementById("serviceLatitude");
+  const lonEl = document.getElementById("serviceLongitude");
+  const status = document.getElementById("bookingLocationStatus");
+  if (!mapEl || !window.L) return;
+
+  const savedLat = parseFloat(latEl.value);
+  const savedLon = parseFloat(lonEl.value);
+  bookingLocationMap = L.map(mapEl).setView(
+    validCoords(savedLat, savedLon) ? [savedLat, savedLon] : [20.5937, 78.9629],
+    validCoords(savedLat, savedLon) ? 15 : 5
+  );
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom:19, attribution:"&copy; OpenStreetMap contributors"
+  }).addTo(bookingLocationMap);
+
+  function setPoint(lat, lon, message) {
+    if (!validCoords(lat, lon)) return;
+    latEl.value = lat.toFixed(7);
+    lonEl.value = lon.toFixed(7);
+    if (!bookingLocationMarker) {
+      bookingLocationMarker = L.marker([lat, lon], {draggable:true}).addTo(bookingLocationMap);
+      bookingLocationMarker.on("dragend", () => {
+        const p = bookingLocationMarker.getLatLng();
+        latEl.value = p.lat.toFixed(7);
+        lonEl.value = p.lng.toFixed(7);
+        status.textContent = "Marker moved. Confirm the address and submit the booking.";
+      });
+    } else bookingLocationMarker.setLatLng([lat, lon]);
+    bookingLocationMap.setView([lat, lon], 16);
+    if (message) status.textContent = message;
+  }
+
+  bookingLocationMap.on("click", e => setPoint(e.latlng.lat, e.latlng.lng, "Map point selected. Confirm the address and submit the booking."));
+  if (validCoords(savedLat, savedLon)) setPoint(savedLat, savedLon, "Saved customer location loaded.");
+
+  document.getElementById("useBookingSavedLocation")?.addEventListener("click", () => {
+    const saved = {{ customer_location|tojson }};
+    if (saved && validCoords(parseFloat(saved.latitude), parseFloat(saved.longitude))) {
+      document.getElementById("serviceAddress").value = saved.address || "";
+      setPoint(parseFloat(saved.latitude), parseFloat(saved.longitude), "Saved location loaded.");
+    } else status.textContent = "No saved customer location. Use GPS or select the map.";
+  });
+
+  document.getElementById("useBookingLocation")?.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      status.textContent = "GPS is not supported. Select the point on the map.";
+      return;
+    }
+    status.textContent = "Requesting GPS permission...";
+    navigator.geolocation.getCurrentPosition(pos => {
+      setPoint(pos.coords.latitude, pos.coords.longitude, "✓ GPS location captured. Confirm the address.");
+      if (!document.getElementById("serviceAddress").value.trim())
+        document.getElementById("serviceAddress").value = "Current GPS service location";
+    }, () => status.textContent = "GPS permission denied. Enter the address or select the map point.", {enableHighAccuracy:true, timeout:10000, maximumAge:60000});
+  });
+}
+
+document.addEventListener("DOMContentLoaded", function () {
+  const providerLat = parseFloat("{{ provider.latitude or 0 }}");
+  const providerLon = parseFloat("{{ provider.longitude or 0 }}");
+  const routeStatus = document.getElementById("providerRouteStatus");
+  const directionsBtn = document.getElementById("providerDirectionsBtn");
+
+  if (validCoords(providerLat, providerLon) && window.L) {
+    const mapEl = document.getElementById("providerRouteMap");
+    if (mapEl) {
+      providerRouteMap = L.map(mapEl).setView([providerLat, providerLon], 14);
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom:19, attribution:"&copy; OpenStreetMap contributors"
+      }).addTo(providerRouteMap);
+      L.marker([providerLat, providerLon]).addTo(providerRouteMap)
+        .bindPopup("<strong>{{ provider.name|e }}</strong><br>Business Location").openPopup();
+    }
+    if (directionsBtn) {
+      const saved = {{ customer_location|tojson }};
+      if (saved && validCoords(parseFloat(saved.latitude), parseFloat(saved.longitude))) {
+        directionsBtn.onclick = () => showProviderRoute(parseFloat(saved.latitude), parseFloat(saved.longitude));
+      } else {
+        directionsBtn.onclick = useCustomerGPSForProvider;
+      }
+    }
+  }
+
+  initBookingLocationMap();
+  document.getElementById("selectBookingMap")?.addEventListener("click",()=>document.getElementById("bookingLocationMap")?.scrollIntoView({behavior:"smooth",block:"center"}));
+  document.addEventListener("booking-modal-opened", function () {
+    setTimeout(() => bookingLocationMap?.invalidateSize(), 100);
+  });
+});
+</script>
+{% endblock %}
+
+{% block title %}{{ provider.name }} ({{ provider.category }}) - ServiceSphere{% endblock %}
+
+{% block content %}
+<div class="container" style="padding-top: 1.5rem;">
+  
+  <!-- BREADCRUMB NAVIGATION -->
+  <div style="font-size:0.86rem; color:var(--muted); margin-bottom:1.25rem;">
+    <a href="{{ url_for('home') }}" style="color:var(--muted);">Home</a>
+    <span style="margin:0 6px;">/</span>
+    <a href="{{ url_for('providers') }}" style="color:var(--muted);">Services</a>
+    <span style="margin:0 6px;">/</span>
+    <a href="{{ url_for('providers', category=provider.category) }}" style="color:var(--primary); font-weight:600;">{{ provider.category }}</a>
+    <span style="margin:0 6px;">/</span>
+    <span style="color:var(--dark); font-weight:700;">{{ provider.name }}</span>
+  </div>
+
+  <!-- PROFILE HEADER CARD -->
+  <div class="profile-header-card">
+    <div class="profile-avatar-large">
+      {{ provider.name[:1] | upper }}
+    </div>
+
+    <div style="flex:1;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1.25rem;">
+        <div>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <h1 style="font-size:2.2rem; font-weight:900; color:var(--dark); letter-spacing:-0.03em; margin:0;">
+              {{ provider.name }}
+            </h1>
+            {% if provider.verified %}
+              <span class="verified-badge" style="font-size:0.85rem; padding:4px 10px;">
+                <i class="fa-solid fa-circle-check"></i> Verified Partner
+              </span>
+            {% endif %}
+          </div>
+          <p style="font-weight:600; color:var(--muted); margin-top:6px; font-size:0.95rem;">
+            Specialization: <span class="category-tag" style="font-size:0.85rem;">{{ provider.category }}</span>
+          </p>
+        </div>
+
+        <div>
+          <button onclick="openBookingModal()" class="btn btn-primary btn-lg btn-shimmer" id="book" style="font-weight:800;">
+            <i class="fa-solid fa-calendar-check"></i> Book This Professional
+          </button>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:1.5rem; flex-wrap:wrap; margin-top:1.5rem; font-size:0.94rem; border-top:1px solid var(--border-light); padding-top:1.25rem;">
+        <div>
+          <span class="rating-badge">
+            <i class="fa-solid fa-star"></i> {{ '%.1f'|format(provider.avg_rating) }}
+          </span>
+          <span style="color:var(--muted); font-size:0.86rem; font-weight:600; margin-left:4px;">({{ provider.review_count }} verified reviews)</span>
+        </div>
+        <div>
+          <i class="fa-solid fa-award" style="color:var(--primary);"></i>
+          <strong>{{ provider.experience_years }}</strong> Years Experience
+        </div>
+        <div>
+          <i class="fa-solid fa-location-dot" style="color:var(--danger);"></i>
+          {{ provider.address or 'Local Service Area' }}
+        </div>
+        <div>
+          <i class="fa-solid fa-phone" style="color:var(--secondary);"></i>
+          {{ provider.phone }}
+        </div>
+        <div>
+          <i class="fa-solid fa-circle" style="color: {% if provider.availability=='Available' %}var(--success){% else %}var(--muted){% endif %}; font-size:0.65rem;"></i>
+          Status: <strong style="color:{% if provider.availability=='Available' %}var(--success-dark){% else %}var(--muted){% endif %};">{{ provider.availability }}</strong>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN PROFILE CONTENT GRID -->
+  <div class="profile-content-grid">
+    
+    <!-- LEFT MAIN SECTIONS -->
+    <div>
+      
+      <!-- BUSINESS / SHOP LOCATION & ROAD DIRECTIONS -->
+      <section class="detail-section">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+          <div>
+            <h2><i class="fa-solid fa-shop" style="color:var(--primary);"></i> Business Location & Navigation</h2>
+            {% if provider.address %}
+              <p style="color:var(--dark-subtle); margin:0.25rem 0 0; font-size:0.92rem;"><i class="fa-solid fa-location-dot" style="color:var(--danger);"></i> {{ provider.address }}</p>
+            {% endif %}
+          </div>
+          {% if provider.latitude and provider.longitude and provider.latitude != 0 and provider.longitude != 0 %}
+            <button type="button" id="providerDirectionsBtn" class="btn btn-primary btn-sm btn-shimmer">
+              <i class="fa-solid fa-diamond-turn-right"></i> Calculate Route & Directions
+            </button>
+          {% endif %}
+        </div>
+
+        {% if provider.latitude and provider.longitude and provider.latitude != 0 and provider.longitude != 0 %}
+          <div id="providerRouteMap" class="location-map" style="margin-top:1.25rem;"></div>
+          <div id="providerRouteStatus" class="location-status" style="margin-top:0.65rem;"></div>
+          {% if customer_distance_km is not none %}
+            <div class="route-summary"><span><i class="fa-solid fa-route me-1"></i> {{ customer_distance_label or ('Approximately ' ~ customer_distance_km ~ ' km away') }}</span></div>
+          {% elif current_user.role == 'customer' %}
+            <p style="margin-top:0.6rem; color:var(--muted); font-size:0.84rem;">
+              <i class="fa-solid fa-circle-info me-1"></i> Use your saved location or current GPS to calculate approximate road distance and live navigation.
+            </p>
+          {% endif %}
+        {% else %}
+          <div class="empty-state" style="margin-top:1.25rem; padding:1.75rem;">
+            <i class="fa-solid fa-location-crosshairs empty-icon" style="font-size:2rem;"></i>
+            <h4>Map Coordinates Not Configured</h4>
+            <p style="margin-bottom:0;">Service provider operates across the local city service area.</p>
+          </div>
+        {% endif %}
+      </section>
+
+      <!-- ABOUT SECTION -->
+      <section class="detail-section">
+        <h2><i class="fa-solid fa-id-card-clip" style="color:var(--primary);"></i> About the Service Professional</h2>
+        <p style="color:var(--dark-subtle); line-height:1.75; font-size:0.96rem; white-space: pre-line;">
+          {{ provider.description or 'Dedicated professional service specialist registered with ServiceSphere. Ready for residential and commercial on-site work with prompt response and satisfaction guarantee.' }}
+        </p>
+      </section>
+
+      <!-- SERVICE DETAILS & PRICING STATS -->
+      <section class="detail-section">
+        <h2><i class="fa-solid fa-screwdriver-wrench" style="color:var(--secondary);"></i> Service Details & Transparent Rates</h2>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:1.25rem;">
+          <div style="background:var(--light-bg); padding:1.25rem; border-radius:var(--radius-md); border:1px solid var(--border);">
+            <div style="font-size:0.8rem; color:var(--muted); font-weight:800; text-transform:uppercase;">Primary Category</div>
+            <div style="font-size:1.15rem; font-weight:800; color:var(--dark); margin-top:4px;">{{ provider.category }}</div>
+          </div>
+          <div style="background:var(--light-bg); padding:1.25rem; border-radius:var(--radius-md); border:1px solid var(--border);">
+            <div style="font-size:0.8rem; color:var(--muted); font-weight:800; text-transform:uppercase;">Starting Fee</div>
+            <div style="font-size:1.25rem; font-weight:900; color:var(--primary); margin-top:4px;">₹{{ '%.0f'|format(provider.get('starting_price') or 499) }}</div>
+          </div>
+          <div style="background:var(--light-bg); padding:1.25rem; border-radius:var(--radius-md); border:1px solid var(--border);">
+            <div style="font-size:0.8rem; color:var(--muted); font-weight:800; text-transform:uppercase;">Average Dispatch</div>
+            <div style="font-size:1.15rem; font-weight:800; color:var(--success-dark); margin-top:4px;">Under 2 Hours</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI REVIEW INSIGHTS WIDGET -->
+      <section class="detail-section" style="background:linear-gradient(135deg, #EEF2FF 0%, #F8FAFC 100%); border-left:5px solid var(--primary); box-shadow:var(--shadow-sm);">
+        <h2><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--primary);"></i> AI Customer Review Insights</h2>
+        {% if ai_insights and ai_insights.has_enough %}
+          <div style="margin-bottom:1.25rem;">
+            <div style="font-size:0.86rem; font-weight:800; color:var(--dark-subtle); margin-bottom:8px;">OVERALL CUSTOMER SENTIMENT</div>
+            
+            <div style="display:flex; gap:1.25rem; flex-wrap:wrap; margin-bottom:1.25rem;">
+              <span class="badge-status completed" style="font-size:0.9rem; padding:6px 14px;">
+                <i class="fa-solid fa-face-smile me-1"></i> Positive: {{ ai_insights.positive_pct }}%
+              </span>
+              <span class="badge-status pending" style="font-size:0.9rem; padding:6px 14px;">
+                <i class="fa-solid fa-face-meh me-1"></i> Neutral: {{ ai_insights.neutral_pct }}%
+              </span>
+              <span class="badge-status cancelled" style="font-size:0.9rem; padding:6px 14px;">
+                <i class="fa-solid fa-face-frown me-1"></i> Negative: {{ ai_insights.negative_pct }}%
+              </span>
+            </div>
+
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.25rem; margin-top:1rem;">
+              <div style="background:white; padding:14px; border-radius:var(--radius-md); border:1px solid var(--border);">
+                <strong style="font-size:0.88rem; color:var(--dark); display:block; margin-bottom:8px;">
+                  <i class="fa-solid fa-thumbs-up" style="color:var(--success);"></i> Top Praised Qualities:
+                </strong>
+                {% for aspect in ai_insights.top_aspects %}
+                  <span class="category-tag" style="background:var(--success-light); color:var(--success-dark); font-size:0.82rem; margin-right:4px; margin-bottom:4px;">
+                    ✓ {{ aspect }}
+                  </span>
+                {% endfor %}
+              </div>
+
+              <div style="background:white; padding:14px; border-radius:var(--radius-md); border:1px solid var(--border);">
+                <strong style="font-size:0.88rem; color:var(--dark); display:block; margin-bottom:8px;">
+                  <i class="fa-solid fa-clipboard-list" style="color:var(--primary);"></i> Key Mentions & Notes:
+                </strong>
+                {% for concern in ai_insights.concerns %}
+                  <span class="category-tag" style="background:var(--light-bg); color:var(--dark-subtle); font-size:0.82rem; margin-right:4px; margin-bottom:4px;">
+                    • {{ concern }}
+                  </span>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        {% else %}
+          <p style="color:var(--muted); font-size:0.92rem; margin:0;">
+            <i class="fa-solid fa-circle-info me-1"></i> AI insights unlock automatically as genuine customer reviews are received.
+          </p>
+        {% endif %}
+      </section>
+
+      <!-- CUSTOMER REVIEWS -->
+      <section class="detail-section" id="review">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.5rem; flex-wrap:wrap; gap:10px;">
+          <h2 style="margin:0;"><i class="fa-solid fa-comments" style="color:var(--accent);"></i> Verified Customer Reviews</h2>
+          {% if can_review %}
+            <button onclick="openReviewModal()" class="btn btn-outline btn-sm" style="font-weight:700;">
+              <i class="fa-solid fa-pen-to-square" style="color:var(--primary);"></i> Write a Review
+            </button>
+          {% endif %}
+        </div>
+
+        {% if reviews %}
+          <div>
+            {% for r in reviews %}
+              <div class="review-item">
+                <div class="review-author-row">
+                  <div>
+                    <span class="review-author">{{ r.customer_name }}</span>
+                    <span class="rating-badge" style="margin-left:8px;">
+                      <i class="fa-solid fa-star"></i> {{ r.rating }}
+                    </span>
+                    {% if r.sentiment %}
+                      <span class="badge-status {% if r.sentiment=='Positive' %}completed{% elif r.sentiment=='Negative' %}cancelled{% else %}pending{% endif %}" style="font-size:0.75rem; margin-left:6px;">
+                        <i class="fa-solid fa-robot"></i> {{ r.sentiment }}
+                      </span>
+                    {% endif %}
+                  </div>
+                  <span class="review-date">{{ r.created_at | strftime_safe('%b %d, %Y') if r.created_at else 'Recent' }}</span>
+                </div>
+
+                <p style="color:var(--dark-subtle); font-size:0.94rem; margin-bottom:6px; line-height:1.5;">
+                  {{ r.comment }}
+                </p>
+
+                {% if r.summary %}
+                  <div style="font-size:0.82rem; color:var(--muted); font-style:italic; background:var(--light-bg); padding:6px 10px; border-radius:var(--radius-xs); border-left:3px solid var(--primary); margin-top:6px;">
+                    🤖 AI Summary: {{ r.summary }}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="empty-state" style="padding:2.5rem 1.5rem;">
+            <i class="fa-solid fa-comment-dots empty-icon" style="font-size:2.5rem;"></i>
+            <h4>No Customer Reviews Yet</h4>
+            <p style="margin-bottom:0;">Be the first customer to book this provider and share your experience!</p>
+          </div>
+        {% endif %}
+      </section>
+
+    </div>
+
+    <!-- RIGHT SIDEBAR BOOKING SUMMARY CARD -->
+    <div>
+      <div class="detail-section" style="position:sticky; top:96px;">
+        <h3 style="font-size:1.25rem; font-weight:800; margin-bottom:1rem; color:var(--dark);">Book This Service</h3>
+        
+        <div style="font-size:2rem; font-weight:900; color:var(--dark); margin-bottom:0.35rem; letter-spacing:-0.03em;">
+          ₹{{ '%.0f'|format(provider.get('starting_price') or 499) }} <span style="font-size:0.85rem; font-weight:600; color:var(--muted);">/ visit starting</span>
+        </div>
+        
+        <p style="font-size:0.88rem; color:var(--muted); margin-bottom:1.5rem; line-height:1.5;">
+          Zero advance deposit required. Inspect the work and pay conveniently after completion.
+        </p>
+
+        <button onclick="openBookingModal()" class="btn btn-primary btn-full btn-lg btn-shimmer" style="font-weight:800;">
+          <i class="fa-solid fa-calendar-plus"></i> Request Booking
+        </button>
+
+        <ul style="margin-top:1.75rem; font-size:0.88rem; color:var(--muted); display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--border-light); padding-top:1.25rem;">
+          <li style="display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-circle-check" style="color:var(--success);"></i>
+            <span>Verified credentials & background check</span>
+          </li>
+          <li style="display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-circle-check" style="color:var(--success);"></i>
+            <span>Free cancellation before pro dispatch</span>
+          </li>
+          <li style="display:flex; align-items:center; gap:8px;">
+            <i class="fa-solid fa-circle-check" style="color:var(--success);"></i>
+            <span>Satisfaction guarantee & support assistance</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- BOOKING MODAL -->
+<div class="modal-overlay" id="bookingModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 style="font-size:1.35rem; font-weight:800;">
+        <i class="fa-solid fa-calendar-days" style="color:var(--primary);"></i> Book Service Appointment
+      </h3>
+      <button class="modal-close" onclick="closeBookingModal()">&times;</button>
+    </div>
+
+    {% if current_user.id and current_user.role == 'customer' %}
+      <form method="POST" action="{{ url_for('book', provider_id=provider.id) }}">
+        <div class="filter-group">
+          <label>Service Professional</label>
+          <input type="text" class="filter-input" value="{{ provider.name }}" disabled style="font-weight:700;">
+        </div>
+
+        <div class="filter-group">
+          <label>Category</label>
+          <input type="text" class="filter-input" value="{{ provider.category }}" disabled style="font-weight:600;">
+        </div>
+
+        <div class="filter-group">
+          <label>Preferred Service Date <span style="color:var(--danger);">*</span></label>
+          <input type="date" name="service_date" class="filter-input" required min="{{ current_date }}">
+        </div>
+
+        <div class="filter-group">
+          <label>Service Address / Destination <span style="color:var(--danger);">*</span></label>
+          <input type="text" id="serviceAddress" name="service_address" class="filter-input" placeholder="House/Flat No., Landmark, Street, Area..." required>
+          
+          <div class="location-actions" style="margin-top:8px;">
+            <button type="button" id="useBookingLocation" class="btn btn-outline btn-sm"><i class="fa-solid fa-location-crosshairs"></i> Use GPS</button>
+            <button type="button" id="selectBookingMap" class="btn btn-outline btn-sm"><i class="fa-solid fa-map-location-dot"></i> Select on Map</button>
+            {% if customer_location %}
+              <button type="button" id="useBookingSavedLocation" class="btn btn-outline btn-sm"><i class="fa-solid fa-bookmark"></i> Saved Location</button>
+            {% endif %}
+          </div>
+          
+          <input type="hidden" name="service_latitude" id="serviceLatitude" value="{{ customer_location.latitude if customer_location and customer_location.latitude else '' }}">
+          <input type="hidden" name="service_longitude" id="serviceLongitude" value="{{ customer_location.longitude if customer_location and customer_location.longitude else '' }}">
+          
+          <div id="bookingLocationMap" class="location-map" style="margin-top:10px; height:200px;"></div>
+          <p id="bookingLocationStatus" class="location-status" style="margin-top:4px;">Click the map or use GPS to pinpoint service delivery address.</p>
+          <p style="font-size:0.78rem; color:var(--muted); margin-top:4px;"><i class="fa-solid fa-shield-halved"></i> Your exact coordinate is shared strictly with the confirmed service provider.</p>
+        </div>
+
+        <div class="filter-group">
+          <label>Work Requirements / Additional Notes</label>
+          <textarea name="message" class="filter-input" rows="3" placeholder="Describe the issue, specific tasks, building entrance notes..."></textarea>
+        </div>
+
+        <div style="display:flex; gap:12px; margin-top:1.5rem;">
+          <button type="button" onclick="closeBookingModal()" class="btn btn-outline" style="flex:1;">Cancel</button>
+          <button type="submit" class="btn btn-primary btn-shimmer" style="flex:1; font-weight:800;">
+            <i class="fa-solid fa-paper-plane"></i> Send Request
+          </button>
+        </div>
+      </form>
+    {% elif not current_user.id %}
+      <div style="text-align:center; padding:1.5rem 0;">
+        <div style="width:64px; height:64px; border-radius:var(--radius-full); background:var(--primary-light); color:var(--primary); display:flex; align-items:center; justify-content:center; font-size:1.75rem; margin:0 auto 1.25rem auto;">
+          <i class="fa-solid fa-lock"></i>
+        </div>
+        <h4 style="font-size:1.25rem; font-weight:800; margin-bottom:0.5rem;">Sign In Required</h4>
+        <p style="color:var(--muted); margin-bottom:1.75rem; font-size:0.92rem;">Please sign in with your customer account to send direct service booking requests.</p>
+        <a href="{{ url_for('login', next=request.path) }}" class="btn btn-primary btn-full btn-lg btn-shimmer">
+          <i class="fa-solid fa-right-to-bracket"></i> Sign In to Book
+        </a>
+      </div>
+    {% else %}
+      <div style="text-align:center; padding:1.5rem 0;">
+        <i class="fa-solid fa-circle-exclamation" style="font-size:2.75rem; color:var(--warning); margin-bottom:1rem;"></i>
+        <h4 style="font-size:1.2rem; font-weight:800;">Customer Account Required</h4>
+        <p style="color:var(--muted); margin-bottom:1.5rem; font-size:0.92rem;">You are currently logged in as a <strong>{{ current_user.role }}</strong>. Only customer accounts can book service providers.</p>
+        <button onclick="closeBookingModal()" class="btn btn-outline btn-full">Close</button>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- REVIEW MODAL -->
+{% if can_review %}
+<div class="modal-overlay" id="reviewModal">
+  <div class="modal-card">
+    <div class="modal-header">
+      <h3 style="font-size:1.35rem; font-weight:800;">
+        <i class="fa-solid fa-star" style="color:var(--accent);"></i> Write Service Review
+      </h3>
+      <button class="modal-close" onclick="closeReviewModal()">&times;</button>
+    </div>
+
+    <form method="POST" action="{{ url_for('review', provider_id=provider.id) }}">
+      <div class="filter-group">
+        <label>Rating <span style="color:var(--danger);">*</span></label>
+        <select name="rating" class="filter-input" required style="font-weight:700;">
+          <option value="5">⭐⭐⭐⭐⭐ (5/5) Excellent Service</option>
+          <option value="4">⭐⭐⭐⭐ (4/5) Very Good</option>
+          <option value="3">⭐⭐⭐ (3/5) Average</option>
+          <option value="2">⭐⭐ (2/5) Poor</option>
+          <option value="1">⭐ (1/5) Terrible</option>
+        </select>
+      </div>
+
+      <div class="filter-group">
+        <label>Your Feedback & Experience <span style="color:var(--danger);">*</span></label>
+        <textarea name="comment" class="filter-input" rows="4" required placeholder="Share your experience regarding punctuality, quality of work, fair pricing, behavior..."></textarea>
+      </div>
+
+      <div style="display:flex; gap:12px; margin-top:1.5rem;">
+        <button type="button" onclick="closeReviewModal()" class="btn btn-outline" style="flex:1;">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-shimmer" style="flex:1; font-weight:800;">
+          <i class="fa-solid fa-check"></i> Submit Review
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}

@@ -1,0 +1,190 @@
+{% extends 'base.html' %}
+
+{% block head_extra %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+  const mapEl=document.getElementById("registerProviderMap");
+  if(!mapEl || !window.L)return;
+  const latEl=document.getElementById("registerProviderLatitude");
+  const lonEl=document.getElementById("registerProviderLongitude");
+  const status=document.getElementById("registerProviderLocationStatus");
+  let map=L.map(mapEl).setView([20.5937,78.9629],5);
+  let marker=null;
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap contributors"}).addTo(map);
+  function setPoint(lat,lon,message){
+    latEl.value=lat.toFixed(7);lonEl.value=lon.toFixed(7);
+    if(!marker){
+      marker=L.marker([lat,lon],{draggable:true}).addTo(map);
+      marker.on("dragend",()=>{const p=marker.getLatLng();latEl.value=p.lat.toFixed(7);lonEl.value=p.lng.toFixed(7);status.textContent="Marker moved.";});
+    }else marker.setLatLng([lat,lon]);
+    map.setView([lat,lon],16);
+    status.textContent=message||"Location point selected.";
+  }
+  map.on("click",e=>setPoint(e.latlng.lat,e.latlng.lng,"Map point selected."));
+  document.getElementById("registerProviderGPS")?.addEventListener("click",()=>{
+    if(!navigator.geolocation){status.textContent="GPS is not supported. Select the map point.";return;}
+    status.textContent="Requesting GPS permission...";
+    navigator.geolocation.getCurrentPosition(pos=>setPoint(pos.coords.latitude,pos.coords.longitude,"✓ Current location captured."),()=>status.textContent="GPS permission denied. Select the map point instead.",{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
+  });
+  window.initRegisterMap = function() {
+    setTimeout(() => map.invalidateSize(), 200);
+  };
+});
+</script>
+{% endblock %}
+
+{% block title %}Create Your Account - ServiceSphere{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:680px; padding-top:3rem;">
+  <div style="background:white; border-radius:var(--radius-xl); padding:2.5rem 2.25rem; border:1px solid var(--border); box-shadow:var(--shadow-xl); position:relative; overflow:hidden;">
+    
+    <div style="text-align:center; margin-bottom:2rem;">
+      <div style="width:68px; height:68px; background:var(--secondary-gradient); color:white; border-radius:var(--radius-full); display:flex; align-items:center; justify-content:center; font-size:1.75rem; margin:0 auto 1.25rem auto; box-shadow:var(--shadow-glow-secondary);">
+        <i class="fa-solid fa-user-plus"></i>
+      </div>
+      <h2 style="font-size:1.85rem; font-weight:900; color:var(--dark); letter-spacing:-0.03em;">Create Your Account</h2>
+      <p style="color:var(--muted); font-size:0.95rem; margin-top:4px;">Join ServiceSphere as a customer or service provider</p>
+    </div>
+
+    <form method="POST" action="{{ url_for('register') }}" id="registerForm">
+      
+      <!-- Account Type Selection Segment -->
+      <div class="filter-group" style="margin-bottom:1.5rem;">
+        <label><i class="fa-solid fa-users" style="color:var(--primary);"></i> Select Your Account Type <span style="color:var(--danger);">*</span></label>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:6px;">
+          <label style="border:2px solid var(--primary); background:var(--primary-light); padding:14px; border-radius:var(--radius-md); cursor:pointer; text-align:center; transition:var(--transition-fast);" id="customerRoleLabel">
+            <input type="radio" name="role" value="customer" checked onchange="toggleRoleSelection(false)" style="margin-right:6px;">
+            <strong style="color:var(--primary); font-size:1.02rem;">Customer</strong><br>
+            <span style="font-size:0.8rem; color:var(--dark-subtle); font-weight:500;">I want to find & book local pros</span>
+          </label>
+
+          <label style="border:2px solid var(--border); background:white; padding:14px; border-radius:var(--radius-md); cursor:pointer; text-align:center; transition:var(--transition-fast);" id="providerRoleLabel">
+            <input type="radio" name="role" value="provider" onchange="toggleRoleSelection(true)" style="margin-right:6px;">
+            <strong style="color:var(--dark); font-size:1.02rem;">Service Provider</strong><br>
+            <span style="font-size:0.8rem; color:var(--muted); font-weight:500;">I want to offer expert services</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Basic Profile Fields -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+        <div class="filter-group">
+          <label><i class="fa-solid fa-user" style="color:var(--primary);"></i> Full Name / Business Title <span style="color:var(--danger);">*</span></label>
+          <input type="text" name="name" class="filter-input" placeholder="e.g. Rahul Sharma" required>
+        </div>
+
+        <div class="filter-group">
+          <label><i class="fa-solid fa-phone" style="color:var(--secondary);"></i> Phone Number <span style="color:var(--danger);">*</span></label>
+          <input type="tel" name="phone" class="filter-input" placeholder="+91 9876543210" required>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+        <div class="filter-group">
+          <label><i class="fa-solid fa-envelope" style="color:var(--primary);"></i> Email Address <span style="color:var(--danger);">*</span></label>
+          <input type="email" name="email" class="filter-input" placeholder="name@example.com" required>
+        </div>
+
+        <div class="filter-group">
+          <label><i class="fa-solid fa-lock" style="color:var(--primary);"></i> Password <span style="color:var(--danger);">*</span></label>
+          <input type="password" name="password" class="filter-input" placeholder="Min 6 characters" minlength="6" required>
+        </div>
+      </div>
+
+      <!-- Provider Specific Extra Fields (Dynamically revealed) -->
+      <div id="providerFields" style="display:none; border-top:2px dashed var(--border); padding-top:1.5rem; margin-top:1rem;">
+        <h4 style="font-size:1.15rem; font-weight:800; color:var(--primary); margin-bottom:1.25rem;">
+          <i class="fa-solid fa-briefcase"></i> Service Provider Business Details
+        </h4>
+
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem;">
+          <div class="filter-group">
+            <label>Service Category <span style="color:var(--danger);">*</span></label>
+            <select name="category" class="filter-input">
+              <option value="Electrician">Electrician</option>
+              <option value="Plumber">Plumber</option>
+              <option value="Home Cleaning">Home Cleaning</option>
+              <option value="AC Repair">AC Repair</option>
+              <option value="Carpenter">Carpenter</option>
+              <option value="Painter">Painter</option>
+              <option value="Mechanic">Mechanic</option>
+              <option value="Appliance Repair">Appliance Repair</option>
+              <option value="Other">Other Services</option>
+            </select>
+          </div>
+
+          <div class="filter-group">
+            <label>Experience (Years)</label>
+            <input type="number" name="experience_years" class="filter-input" value="5" min="0">
+          </div>
+        </div>
+
+        <div class="filter-group">
+          <label>Business / Workshop Address <span style="color:var(--danger);">*</span></label>
+          <input type="text" name="address" id="registerProviderAddress" class="filter-input" placeholder="e.g. Station Road, Market Area, Miraj">
+        </div>
+
+        <div class="location-card" style="background:var(--light-bg); margin-bottom:1.25rem;">
+          <div class="location-card-header">
+            <div>
+              <h4 style="margin:0 0 0.25rem; font-size:1rem; font-weight:800; color:var(--dark);">
+                <i class="fa-solid fa-map-pin" style="color:var(--primary);"></i> Public Workshop / Base Location
+              </h4>
+              <p style="font-size:0.82rem; color:var(--muted); margin:0;">Customers will use this point for distance sorting and map directions.</p>
+            </div>
+          </div>
+          <div class="location-actions">
+            <button type="button" id="registerProviderGPS" class="btn btn-outline btn-sm"><i class="fa-solid fa-location-crosshairs"></i> Use GPS</button>
+            <span id="registerProviderLocationStatus" class="location-status"></span>
+          </div>
+          <input type="hidden" name="latitude" id="registerProviderLatitude">
+          <input type="hidden" name="longitude" id="registerProviderLongitude">
+          <div id="registerProviderMap" class="location-map" style="margin-top:10px; height:240px;"></div>
+          <p class="location-map-note"><i class="fa-solid fa-hand-pointer me-1"></i> Click on the map to set your business coordinates.</p>
+        </div>
+
+        <div class="filter-group">
+          <label>Short Description of Your Services</label>
+          <textarea name="description" class="filter-input" rows="3" placeholder="Describe your experience, specialized equipment, emergency availability, service areas..."></textarea>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-full btn-lg btn-shimmer" style="margin-top:1.75rem; font-weight:800;">
+        <i class="fa-solid fa-user-check"></i> Complete Account Registration
+      </button>
+    </form>
+
+    <div style="text-align:center; margin-top:1.75rem; padding-top:1.25rem; border-top:1px solid var(--border-light); font-size:0.92rem; color:var(--muted);">
+      Already have an account? 
+      <a href="{{ url_for('login') }}" style="font-weight:800; color:var(--primary); margin-left:4px;">Sign In Instead</a>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  function toggleRoleSelection(isProvider) {
+    const fields = document.getElementById("providerFields");
+    const customerLabel = document.getElementById("customerRoleLabel");
+    const providerLabel = document.getElementById("providerRoleLabel");
+    
+    if (isProvider) {
+      if (fields) fields.style.display = "block";
+      providerLabel.style.borderColor = "var(--primary)";
+      providerLabel.style.background = "var(--primary-light)";
+      customerLabel.style.borderColor = "var(--border)";
+      customerLabel.style.background = "white";
+      if (window.initRegisterMap) window.initRegisterMap();
+    } else {
+      if (fields) fields.style.display = "none";
+      customerLabel.style.borderColor = "var(--primary)";
+      customerLabel.style.background = "var(--primary-light)";
+      providerLabel.style.borderColor = "var(--border)";
+      providerLabel.style.background = "white";
+    }
+  }
+</script>
+{% endblock %}
